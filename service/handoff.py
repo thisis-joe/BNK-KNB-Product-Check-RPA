@@ -33,7 +33,7 @@ def condition(state, name, web, pdf):
     if state == "일치":
         if re.fullmatch(r"[0-9]+원", web):
             web = f"{int(web[:-1]):,}원"
-        return ("일치", "두 자료에서 같은 가입 조건을 확인했습니다.",
+        return ("정확히 일치", "두 자료에서 같은 가입 조건을 확인했습니다.",
                 f"홈페이지와 상품설명서에 표시된 {title} 조건은 모두 {web}입니다.")
     if state == "불일치":
         return ("조건 차이", "두 자료의 가입 조건이 다릅니다. 현재 적용되는 조건을 상품 담당자에게 확인하세요.",
@@ -59,7 +59,7 @@ def notice(state, pending, name, excerpts=()):
                 "예금자보호": "보호 한도와 합산 범위가",
             }.get(name, "핵심 조건이")
             reason = f"설명서 본문과 이미지의 표현이나 배치는 달라도 {subject} 같습니다."
-        label = "일치" if state == "일치" else "맥락 일치"
+        label = "정확히 일치" if state == "일치" else "의미 일치"
         return label, reason, f"상품설명서의 ‘{name}’ 항목을 안내해 드리겠습니다."
     if state == "내용 재검토":
         reason = "같은 쪽에서 찾은 두 문구의 조건이 다르거나 일부가 빠져 있습니다. 아래 원문을 대조하세요."

@@ -22,6 +22,9 @@ class HandoffTests(unittest.TestCase):
             if state == "OCR 재검토":
                 self.assertIn("OCR", reason)
                 self.assertIn("이미지", script)
+        self.assertEqual(handoff.condition("일치", "가입기간", "12개월", "12개월")[0], "정확히 일치")
+        self.assertEqual(handoff.notice("일치", False, "가입금액")[0], "정확히 일치")
+        self.assertEqual(handoff.notice("양쪽 확인", False, "가입대상")[0], "의미 일치")
         self.assertIn("문구가 같습니다", handoff.notice("일치", False, "가입금액")[1])
         self.assertIn("제외 대상", handoff.notice("양쪽 확인", False, "가입대상")[1])
         self.assertIn("세전", handoff.notice("내용 재검토", True, "기본이율", ["세전", ""])[1])

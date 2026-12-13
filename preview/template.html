@@ -15,10 +15,13 @@
 #rates img{display:block;max-width:none;width:100%}
 #rates .zoomed{width:180%}
 #rates .review{color:#873c00}
+.meaning,nav button:nth-child(3){color:#155bc0}.tag.meaning{background:#eaf3ff}
+nav button:first-child{color:#924508}nav button:nth-child(2){color:#08705e}
+@media(max-width:480px){.counts{gap:10px;flex-wrap:wrap}.counts b{margin-left:4px}}
 </style>
 <header><span class="logo">✓</span><span class="project">BNK경남은행 금융상품 점검 자동화 RPA</span></header>
-<main><div class="bar"><div><h1>경남은행 다시 ON 정기예금</h1><p><span id="source"></span> · <span id="edition"></span></p></div><div class="counts"><span class="warn">확인 필요<b id="pending"></b></span><span class="ok">일치<b id="matched"></b></span><span class="ok">양쪽 확인<b id="context"></b></span></div></div>
-<div class="grid"><section><div class="line"><strong>점검 항목</strong><small>거래 조건 / 필수 안내</small></div><nav><button>확인 필요</button><button>일치</button><button>양쪽 확인</button></nav><div id="list"></div><footer>금리 적용일은 신규일 고시와 대조하세요.<br>문구 검색만으로 법적 적합성을 판단할 수 없습니다.</footer></section>
+<main><div class="bar"><div><h1>경남은행 다시 ON 정기예금</h1><p><span id="source"></span> · <span id="edition"></span></p></div><div class="counts"><span class="warn">확인 필요<b id="pending"></b></span><span class="ok">정확히 일치<b id="matched"></b></span><span class="meaning">의미 일치<b id="context"></b></span></div></div>
+<div class="grid"><section><div class="line"><strong>점검 항목</strong><small>거래 조건 / 필수 안내</small></div><nav><button>확인 필요</button><button>정확히 일치</button><button>의미 일치</button></nav><div id="list"></div><footer>금리 적용일은 신규일 고시와 대조하세요.<br>문구 검색만으로 법적 적합성을 판단할 수 없습니다.</footer></section>
 <section><article><div class="bar" style="margin:0"><strong id="title"></strong><span id="state"></span></div>
 <div class="evidence"><div><b id="native"></b><blockquote id="excerpt"></blockquote></div><div><b id="scan"></b><blockquote id="recognized"></blockquote></div></div>
 <p class="note" id="note"></p></article>
@@ -32,6 +35,11 @@ $('source').textContent='홈페이지 금리표 '+(date||'조회일 미확인')+
 $('edition').textContent='상품설명서 '+(edition||'작성일 미확인');
 const requested=location.hash.match(/^#item-(\d+)$/);
 const category=x=>!ok(x)?0:x.state==='일치'?1:2;
+function setBadge(badge,x){
+ const i=category(x);
+ badge.className='tag '+['warn','ok','meaning'][i];
+ badge.textContent=i?tabs[i].textContent:x.state;
+}
 let selected=(requested && items[Number(requested[1])-1])||items.find(x=>!ok(x))||items[0], filter=category(selected), page=1, zoom=100;
 ['pending','matched','context'].forEach((id,i)=>{
  const count=items.filter(x=>category(x)===i).length;
@@ -85,7 +93,7 @@ function draw(){
  const b=document.createElement('button');b.className='row'+(x===selected?' active':'');
  b.innerHTML='<small></small><span></span><span></span>';
  b.children[0].textContent=String(items.indexOf(x)+1).padStart(2,'0');b.children[1].textContent=x.name;
- b.children[2].className='tag '+(ok(x)?'ok':'warn');b.children[2].textContent=category(x)===2?'맥락 일치':x.state;
+ setBadge(b.children[2],x);
  b.onclick=()=>{selected=x;draw()};$('list').append(b)
  }
  const x=selected;
@@ -104,7 +112,7 @@ function draw(){
    }
    $('rates').scrollTop=$('rates').querySelector('.picked')?.offsetTop-$('rates').offsetTop-60||0;
  }
- $('title').textContent=x.name;$('state').textContent=category(x)===2?'맥락 일치':x.state;$('state').className='tag '+(ok(x)?'ok':'warn');
+ $('title').textContent=x.name;setBadge($('state'),x);
  $('native').textContent=x.web?'홈페이지 · '+x.web:'PDF 본문'+(x.pdf?' · '+x.pdf+'쪽':'');$('scan').textContent=x.web?'설명서 1쪽 · '+x.value:'이미지 OCR'+(x.ocr?' · '+x.ocr+'쪽':'');
  [$('excerpt'),$('recognized')].forEach((el,i)=>{el.textContent=x.excerpt[i].replace(/[\uE000-\uF8FF]/g,'').trim()||'검색 조건을 모두 충족하는 구간을 찾지 못했습니다.';el.scrollTop=0});
  $('note').textContent=(x.web?'비교 조건  ·  ':'')+x.note;show(x.pdf||x.ocr||1)

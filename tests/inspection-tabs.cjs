@@ -13,7 +13,7 @@ const assert = require('node:assert/strict');
     page.on('pageerror', error => errors.push(error.message));
     await page.route('**/*', r => r.request().method()==='GET' ? r.continue() : r.abort());
     const desk = await (await page.request.get(new URL('api/desk', base).href)).json();
-    const expected = ['확인 필요', '일치', '양쪽 확인'];
+    const expected = ['확인 필요', '정확히 일치', '의미 일치'];
     const groups = expected.map((_, i) => desk.items.flatMap((item, j) =>
       (item.pending ? 0 : item.state === '일치' ? 1 : 2) === i ? [j] : []));
     assert.deepEqual(groups.map(g => g.length), [7,5,5]);
@@ -28,6 +28,10 @@ const assert = require('node:assert/strict');
         const ids = await rows.evaluateAll((list, standalone) => list.map(row =>
           standalone ? Number(row.querySelector('small').textContent)-1 : Number(row.value)),preview);
         assert.deepEqual(ids, indices);
+        if (index > 0) {
+          assert.deepEqual(await rows.locator('.tag').allTextContents(), indices.map(() => expected[index]));
+          assert.equal(await page.textContent(preview ? '#state' : '#tag'), expected[index]);
+        }
         if (!preview) {
           for (const width of [320, 1051, 1220]) {
             await page.setViewportSize({width,height:850});
@@ -40,7 +44,7 @@ const assert = require('node:assert/strict');
       }
     }
     await page.goto(new URL('result#item-8',base).href);
-    assert.equal(await page.textContent('nav .active'), '양쪽 확인');
+    assert.equal(await page.textContent('nav .active'), '의미 일치');
     assert.equal(await page.textContent('#title'), '가입대상');
     for (const [index, indices] of groups.entries()) {
       const items = indices.map(i => desk.items[i]);

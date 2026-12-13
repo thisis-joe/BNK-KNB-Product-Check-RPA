@@ -104,7 +104,7 @@ async function verify(browser) {
   assert.equal(await page.locator('#all').count(), 0);
   await page.click('#context');
   assert.equal(await page.locator('#list button').count(), 5);
-  assert.equal(await page.textContent('#tag'), '맥락 일치');
+  assert.equal(await page.textContent('#tag'), '의미 일치');
   assert.equal(await page.textContent('#reason'), '자동 대조 완료');
   await page.click('#pending');
   assert.equal(await page.locator('#list button').count(), 7);

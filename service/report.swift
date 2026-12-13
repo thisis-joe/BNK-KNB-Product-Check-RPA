@@ -3,7 +3,7 @@ import AppKit
 import PDFKit
 
 struct Item: Decodable {
-    let group, name, state, why, note: String
+    let group, name, state, label, why, note: String
     let pending: Bool
     let values, excerpts: [String]
 }
@@ -72,7 +72,7 @@ for pending in [true, false] {
         let labels = item.group == "거래 조건" ? ["홈페이지", "설명서 1쪽"] : ["PDF 본문", "이미지 OCR"]
         let status = pending ? "확인 요청" : "점검 완료"
         var block = [
-            line("\(item.group)   /   \(item.name)      ·      \(status)    (\(item.state))", 12, pending ? amber : blue, bold: true),
+            line("\(item.group)   /   \(item.name)      ·      \(status)    (\(pending ? item.state : item.label))", 12, pending ? amber : blue, bold: true),
             line("\(labels[0])   \(item.values[0])      |      \(labels[1])   \(item.values[1])", 11, ink, bold: true),
             line(item.why)]
         if !item.note.isEmpty { block.append(line(item.note, 10, muted)) }

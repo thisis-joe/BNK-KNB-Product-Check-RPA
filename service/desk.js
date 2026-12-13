@@ -392,8 +392,7 @@ function select(item, move = false) {
     row.setAttribute('aria-current', String(row.value === String(desk.items.indexOf(item))));
   }
   text('item', item.name);
-  text('tag', item.label);
-  $('tag').classList.toggle('review', item.pending);
+  setBadge($('tag'), item);
   text('reason', item.pending ? '확인이 필요한 이유' : '자동 대조 완료');
   text('why', condition ? rateReason(item) : item.why);
   renderPhrase(item.script);
@@ -412,6 +411,13 @@ function category(item) {
   return item.state === '일치' ? 'matched' : 'context';
 }
 
+function setBadge(badge, item) {
+  const mode = category(item);
+  badge.className = item.pending ? 'tag review' : 'tag ' + mode;
+  // Older inspections can still carry the previous display labels.
+  badge.textContent = item.pending ? item.label : $(mode).querySelector('span').textContent;
+}
+
 function filter(mode) {
   const items = desk.items.filter(item => category(item) === mode);
   for (const id of filters) active(id, mode === id);
@@ -425,8 +431,7 @@ function filter(mode) {
       $('list').append(title);
     }
     const row = document.createElement('button'), tag = document.createElement('span');
-    tag.className = item.pending ? 'tag review' : 'tag';
-    tag.textContent = item.label;
+    setBadge(tag, item);
     row.value = desk.items.indexOf(item);
     row.append(item.name, tag);
     row.onclick = () => select(item, true);
