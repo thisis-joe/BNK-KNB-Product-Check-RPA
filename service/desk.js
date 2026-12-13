@@ -5,7 +5,7 @@ const label = (id, value) => { $(id).querySelector('span').textContent = value; 
 const active = (id, value) => $(id).setAttribute('aria-pressed', String(value));
 const ops = $('ops'), mail = $('mail');
 let desk, state, selected, timer, generation = 0;
-let posting = false, online = false, showingLog = true, opsRequest = 0;
+let posting = false, requestError = false, online = false, showingLog = true, opsRequest = 0;
 const reviews = () => desk.items.filter(item => item.pending);
 const blocked = () => !online || posting || state.running || state.failed || state.inspection !== desk.id;
 
@@ -120,7 +120,7 @@ function renderMail() {
     '자동 발송이 설정되지 않았습니다. 첨부가 포함된 초안(.eml)을 메일 앱에서 열어 수신자를 확인하고 보내세요.';
   text('notice', !online ? '연결이 끊겼습니다. 복구 후 발송 상태를 확인하세요.' :
     posting ? '메일을 보내고 있습니다.' : blocked() ? '현재 이 결과로는 발송할 수 없습니다. 최신 점검을 확인하세요.' :
-    m.error || notices[state.delivery] || normal);
+    m.error || notices[state.delivery] || (requestError ? '발송 요청을 확인하지 못했습니다. 현재 접수된 내역이 없습니다.' : normal));
 }
 $('notify').onclick = () => {
   const m = desk.mail;
@@ -141,13 +141,14 @@ $('notify').onclick = () => {
 $('send').onclick = async () => {
   if (blocked() || !desk.mail.ready || $('send').disabled) return;
   posting = true;
+  requestError = false;
   renderMail();
   $('rerun').disabled = true;
   try {
     const response = await fetch('/api/send', {method:'POST', headers:{'X-Run':'1','X-Inspection':desk.id}});
     if (!response.ok && ![409,502].includes(response.status)) throw Error();
   } catch {
-    text('notice', '발송 요청 결과를 확인할 수 없습니다. 연결을 확인하세요.');
+    requestError = true;
   } finally {
     posting = false;
     await poll();
@@ -246,6 +247,7 @@ async function poll() {
       if (next && next.id !== s.inspection) return;
       if (mail.open) mail.close();
       desk = next;
+      requestError = false;
     }
     display(s);
   } catch {
