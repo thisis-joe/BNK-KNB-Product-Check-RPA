@@ -1059,11 +1059,9 @@ function overview(data,refresh) {
   const today = now.slice(0,10);
   const scheduledToday = scheduled?.started.startsWith(today);
   const due = now.slice(11,16)>='04:00';
-  const next = new Date(today+'T04:00:00Z');
-  if (due) next.setUTCDate(next.getUTCDate()+1);
   const daily = job?.trigger==='정기' && !job.interrupted ? '정기 실행 중' :
-    scheduledToday ? '오늘 '+scheduled.started.slice(11,16)+' '+scheduled.state : due ? '오늘 정기 기록 없음' : '오늘 실행 대기';
-  text('planned',data.schedule+' · '+daily+(data.schedule==='예약 활성'?' · 다음 '+next.toISOString().slice(5,10)+' 04:00':''));
+    scheduledToday ? '오늘 '+scheduled.started.slice(11,16)+' '+scheduled.state : due ? '오늘 정기 기록 없음' : '오늘 정기 실행 전';
+  text('planned',[data.schedule,data.nextRun?'다음 '+data.nextRun:'',daily,data.robotJob].filter(Boolean).join(' · '));
   if (job) {
     const p = job.progress;
     text('recent',job.trigger+' 점검 '+(job.interrupted?'중단':'중')+' · '+(p.step||'준비'));

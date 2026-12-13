@@ -23,3 +23,7 @@ __pycache__/
 automation/node_modules/
 data/rate-runs/
 rate-audit.json
+
+# UiPath Studio generated activity metadata
+orchestrator/*/.project/PackageBindingsMetadata.json
+orchestrator/*/bindings_v2.json

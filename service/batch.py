@@ -117,22 +117,6 @@ def record(folder,meta,index=None):
     save(STORE/'index.json',index)
 
 
-def schedule_status():
-    # Read only the registered local task and never expose its prompt or path.
-    task = read(STORE/'schedule.json',{}).get('id','')
-    if not re.fullmatch('[0-9a-f-]{36}',task):
-        return '등록 확인 불가'
-    try:
-        source = (Path.home()/'.codex/automations'/task/'automation.toml').read_text()
-    except OSError:
-        return '등록 확인 불가'
-    if 'status = "ACTIVE"' not in source:
-        return '예약 중지'
-    if 'BYHOUR=4;BYMINUTE=0;' not in source or 'FREQ=DAILY;' not in source or 'service/batch.py --daily' not in source:
-        return '예약 변경 확인 필요'
-    return '예약 활성'
-
-
 def status():
     data = read(STORE/'index.json',{'rows':{},'history':[]})
     active = read(STORE/'active.json')
@@ -146,7 +130,6 @@ def status():
                 pass
     data['active'] = active
     data['now'] = stamp()
-    data['schedule'] = schedule_status()
     return data
 
 

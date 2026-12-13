@@ -21,7 +21,7 @@ from urllib.parse import quote
 ROOT = Path(__file__).resolve().parents[1]
 if not __package__:
     sys.path.insert(0, str(ROOT))
-from service import handoff, batch, sources, flow
+from service import handoff, batch, sources, flow, orchestrator
 from uuid import uuid4
 
 PORT = int(os.getenv("DISCLOSURE_PORT", "8765"))
@@ -291,7 +291,7 @@ class Handler(BaseHTTPRequestHandler):
             view['busy'] |= status['running'] or status['delivery']=='sending'
             return self.reply(200,json.dumps(view).encode())
         if self.path == '/api/operations':
-            return self.reply(200,json.dumps(batch.status()).encode())
+            return self.reply(200,json.dumps(dict(batch.status(),**orchestrator.status(batch.STORE))).encode())
         match = re.fullmatch(r'/api/deposits/(\d{10})(/desk)?',self.path)
         if match:
             number = match[1]
