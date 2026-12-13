@@ -12,3 +12,5 @@ data/*.pdf
 evidence.json
 preview.html
 preview.png
+data/home.html
+comparison.*
