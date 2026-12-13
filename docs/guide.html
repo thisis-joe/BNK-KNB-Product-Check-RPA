@@ -41,6 +41,12 @@ table,.monitor{font-size:13px}
 th,td{padding:9px 3px}
 .flow li>a:first-child{display:block}
 }
+figure{margin:34px 0;break-inside:avoid}
+figure h3{margin:0}
+figure p{margin:8px 0 14px}
+figure a{display:block;cursor:zoom-in}
+figure img{display:block;width:100%;height:auto;border:1px solid #b6c8c7;border-radius:8px}
+figure a:hover img{border-color:#00695e}
 @media print{header .switch,nav{display:none}section{margin-top:15px}tr,li,aside,pre,h2,h3{break-inside:avoid}h2,h3{break-after:avoid}.monitor,.monitor b{color:#123443}}
 </style>
 </head>
@@ -55,6 +61,7 @@ th,td{padding:9px 3px}
 <main>
 <p><small>BNK경남은행 다시 ON 정기예금　/　<span lang="ko">macOS 자동화 실습</span><span lang="en">Automation example for macOS</span></small></p>
 <h1><span lang="ko">은행 홈페이지와 예금 설명서를 대조하는 도구</span><span lang="en">A tool to compare a bank website with a deposit brochure</span></h1>
+<a href="#use"><span lang="ko">화면으로 보는 사용 순서 ↓</span><span lang="en">Go to the screenshots ↓</span></a>
 <p><span lang="ko">예금 상품 담당자는 홈페이지와 설명서에 가입 조건과 금리가 일관되게 적혀 있는지 확인해야 합니다. DisclosureCheck는 담당자가 두 문서를 오가며 숫자와 근거 문구를 찾는 시간을 줄이기 위해 이 작업을 자동화합니다.</span><span lang="en">DisclosureCheck helps bank staff check product information. Its purpose is to reduce the time they spend finding and comparing terms in two documents.</span></p>
 <p><span lang="ko">프로그램이 은행 홈페이지와 상품설명서 PDF를 직접 받아 가입 조건과 금리를 비교합니다. 설명서에서 예금자보호나 중도해지 같은 안내 문구도 찾습니다. 담당자는 재검토 목록에서 항목을 골라 원문을 확인할 수 있습니다.</span><span lang="en">The program gets the product page and the PDF from the bank. It compares deposit terms and interest rates. It also finds text about deposit protection and early closure. You can select an item for review and read the source text.</span></p>
 <aside><b><span lang="ko">예를 들어, 두 문서의 최고금리가 다르면 어떻게 할까요?</span><span lang="en">What if the maximum rates are different?</span></b>
@@ -62,15 +69,54 @@ th,td{padding:9px 3px}
 <span lang="ko">담당자는 두 금리가 같은 날짜와 우대 조건에 적용되는지 확인한 뒤 안내 문구를 수정할지 판단합니다.</span><span lang="en">Check the dates and the bonus conditions for each rate. Then decide if the text needs a change.</span></aside>
 <p><b><span lang="ko">현재 지원 범위</span><span lang="en">Scope</span></b>　<span lang="ko">경남은행 ‘다시 ON 정기예금’ 한 상품과 2026년 8월 6일자 설명서 4쪽을 대상으로 합니다. 사용자가 다른 상품이나 PDF를 선택하는 기능은 없습니다.</span><span lang="en">This example supports one product and its four-page PDF dated 6 August 2026. You cannot select a different product or upload another PDF.</span></p>
 <section id="use">
-<h2><span lang="ko">담당자는 이렇게 사용합니다</span><span lang="en">How to use the tool</span></h2>
-<p><span lang="ko">아래 단계는 로컬 점검 서비스에서 진행합니다. 이 안내서에서는 저장된 사례를 바로 읽을 수 있습니다.</span><span lang="en">Use the local service for these steps. You can read the saved example in this guide.</span></p>
-<ol>
-<li><b><span lang="ko">점검을 시작합니다.</span><span lang="en">Start a check.</span></b> <span lang="ko">서비스에서 ‘점검 실행’을 누릅니다. 이미 결과가 있으면 ‘다시 점검’을 누릅니다. 프로그램이 자료를 수집하므로 파일을 준비할 필요가 없습니다.</span><span lang="en">Select “점검 실행” for the first run. For another run, select “다시 점검”. The program gets the files for you.</span></li>
-<li><b><span lang="ko">확인할 항목을 좁힙니다.</span><span lang="en">Find items for review.</span></b> <span lang="ko">‘최근 완료’ 시각을 확인하고 ‘검토 필요’를 선택합니다. 재실행이 실패해도 이전 성공 결과가 화면에 남습니다.</span><span lang="en">Check the time next to “최근 완료”. Select “검토 필요”. If a new run fails, the screen keeps the last successful result.</span></li>
-<li><b><span lang="ko">근거를 읽습니다.</span><span lang="en">Read the evidence.</span></b> <span lang="ko">금리 행을 선택하면 홈페이지와 설명서 발췌가 보입니다. ‘중도해지 산식’을 선택하면 본문과 이미지 인식 결과를 비교하고 설명서 원본을 확대해 볼 수 있습니다.</span><span lang="en">Select a rate to see extracts from both sources. Select “중도해지 산식” to compare the PDF text with the text from the image. Enlarge the page to check the formula.</span></li>
-<li><b><span lang="ko">검토 자료를 저장합니다.</span><span lang="en">Save the results.</span></b> <span lang="ko">후속 확인 목록은 ‘재검토 CSV’로, 출처와 발췌가 포함된 전체 결과는 ‘통합 보고서 MD’로 내려받습니다. ‘실행 이력’에서 최근 20회의 성공 여부와 건수를 확인할 수 있습니다.</span><span lang="en">Download “재검토 CSV” for the list of items to check. Download “통합 보고서 MD” for the report with sources and extracts. Select “실행 이력” for the status and counts of the last 20 web runs.</span></li>
-</ol>
+<h2><span lang="ko">실제 화면으로 따라 하는 점검 5단계</span><span lang="en">Five steps with screenshots</span></h2>
 <p><a href="http://127.0.0.1:8765/"><span lang="ko">로컬 점검 서비스 열기</span><span lang="en">Open the local service</span> ↗</a> · <a href="#run"><span lang="ko">실행 환경 준비</span><span lang="en">Set up the service</span></a></p>
+<p><span lang="ko">2026년 12월 13일 실제 점검 화면입니다. 이미지를 누르면 새 탭에서 크게 볼 수 있습니다.</span><span lang="en">These screenshots show the run on 13 December 2026. Select an image to open it in a new tab.</span></p>
+<figure id="step-1">
+<figcaption>
+<h3><strong>01　</strong><span lang="ko">점검 시작하기</span><span lang="en">Start the check</span></h3>
+<p><span lang="ko">상품명을 확인하고 왼쪽 위 <b>점검 실행</b>을 누르세요. 이전 결과가 있으면 <b>다시 점검</b>으로 표시됩니다. 서비스가 공식 자료를 직접 받으므로 파일을 올릴 필요가 없습니다.</span><span lang="en">Check the product name. Select <b>점검 실행</b> at the top left. For another run, select <b>다시 점검</b>. The service gets the files from the bank.</span></p>
+</figcaption>
+<a href="screens/start.png" target="_blank" rel="noopener">
+<img src="screens/start.png" width="1220" height="310" alt="경남은행 다시 ON 정기예금과 점검 실행 버튼" data-ko="경남은행 다시 ON 정기예금과 점검 실행 버튼" data-en="Product name and start button">
+</a>
+</figure>
+<figure id="step-2">
+<figcaption>
+<h3><strong>02　</strong><span lang="ko">결과에서 검토할 항목만 보기</span><span lang="en">Find the items for review</span></h3>
+<p><span lang="ko">상단의 <b>점검 완료</b>와 <b>최근 완료</b> 시각을 확인하세요. 실행이 실패하면 이전 결과가 남습니다. 이번에는 전체 17건 중 6건이 담당자 검토 대상입니다. 왼쪽 <b>검토 필요</b>를 누르면 이 6건만 남습니다.</span><span lang="en">Check for <b>점검 완료</b> and the time next to <b>최근 완료</b>. After a failure, the previous result stays on screen. Select <b>검토 필요</b> on the left to see the six items that need review.</span></p>
+</figcaption>
+<a href="screens/results.png" target="_blank" rel="noopener">
+<img src="screens/results.png" width="1220" height="465" alt="결과 요약과 왼쪽 점검 항목의 전체, 검토 필요, 확인 완료 탭" data-ko="결과 요약과 왼쪽 점검 항목의 전체, 검토 필요, 확인 완료 탭" data-en="Summary of 17 items and three filters on the left">
+</a>
+</figure>
+<figure id="step-3">
+<figcaption>
+<h3><strong>03　</strong><span lang="ko">두 문서의 최고금리 비교하기</span><span lang="en">Compare the maximum rates</span></h3>
+<p><span lang="ko">왼쪽에서 <b>06 최고금리</b>를 선택하세요. 오른쪽에 홈페이지 3.45%와 설명서 1쪽 3.60%가 나란히 표시됩니다. 아래 <b>비교 조건</b>을 읽고 적용일과 우대 조건이 같은지 확인하세요.</span><span lang="en">Select <b>06 최고금리</b>. The website shows 3.45%. Page 1 of the PDF shows 3.60%. Read the conditions next to <b>비교 조건</b>. Check the dates and bonus conditions.</span></p>
+</figcaption>
+<a href="screens/rates.png" target="_blank" rel="noopener">
+<img src="screens/rates.png" width="1220" height="665" alt="검토 필요 목록과 최고금리의 홈페이지 및 설명서 발췌" data-ko="검토 필요 목록과 최고금리의 홈페이지 및 설명서 발췌" data-en="Filtered list and extracts for the maximum rate">
+</a>
+</figure>
+<figure id="step-4">
+<figcaption>
+<h3><strong>04　</strong><span lang="ko">이미지 검색이 놓친 산식 확인하기</span><span lang="en">Check the formula in the original PDF</span></h3>
+<p><span lang="ko">왼쪽에서 <b>14 중도해지 산식</b>을 선택하세요. 본문에서는 산식을 찾았지만 이미지 문자 인식(OCR)으로는 찾지 못했습니다. <b>설명서 원본</b> 2쪽의 노란 띠 아래에서 산식을 읽으세요. <b>+</b>로 확대할 수 있습니다.</span><span lang="en">Select <b>14 중도해지 산식</b>. The text search found the formula. The image search missed it. Read the formula below the yellow mark on page 2. Select <b>+</b> to enlarge the page.</span></p>
+</figcaption>
+<a href="screens/formula.png" target="_blank" rel="noopener">
+<img src="screens/formula.png" width="1220" height="800" alt="본문과 OCR 검색 결과 및 2쪽 중도해지이율 표" data-ko="본문과 OCR 검색 결과 및 2쪽 중도해지이율 표" data-en="Text and OCR results above the early closure formula on page 2">
+</a>
+</figure>
+<figure id="step-5">
+<figcaption>
+<h3><strong>05　</strong><span lang="ko">결과 저장과 실행 이력 확인하기</span><span lang="en">Save the files and check the run history</span></h3>
+<p><span lang="ko">상단의 <b>재검토 CSV</b>로 후속 확인 목록을, <b>통합 보고서 MD</b>로 전체 근거를 저장하세요. <b>실행 이력</b>을 열면 최근 20회의 성공 여부와 건수를 볼 수 있습니다. 이력에서 과거 파일을 받을 수 없으므로 필요한 파일은 다음 점검 전에 저장하세요.</span><span lang="en">Select <b>재검토 CSV</b> for the review list. Select <b>통합 보고서 MD</b> for the full report. Open <b>실행 이력</b> for the last 20 web runs. The history has no file downloads. Save the files before the next run.</span></p>
+</figcaption>
+<a href="screens/history.png" target="_blank" rel="noopener">
+<img src="screens/history.png" width="1220" height="240" alt="다운로드 링크와 성공한 점검의 소요 시간 및 항목별 건수" data-ko="다운로드 링크와 성공한 점검의 소요 시간 및 항목별 건수" data-en="Download links and a successful run with its duration and counts">
+</a>
+</figure>
 </section>
 <section id="example">
 <h2><span lang="ko">실행 사례에서 확인할 수 있는 것</span><span lang="en">What the saved run shows</span></h2>
@@ -163,6 +209,9 @@ for (const button of buttons) {
   button.addEventListener('click', () => {
     const language = button.dataset.code
     document.documentElement.lang = language
+    for (const screenshot of document.querySelectorAll('figure img')) {
+      screenshot.alt = screenshot.dataset[language]
+    }
     document.title = language === 'ko' ? 'DisclosureCheck · 프로젝트 안내' : 'DisclosureCheck · Project guide'
     for (const option of buttons) {
       option.setAttribute('aria-pressed', String(option === button))
