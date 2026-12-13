@@ -10,7 +10,7 @@ ROOT = Path(__file__).resolve().parents[1]
 DLL = ROOT / "tests/bin/Debug/net8.0/Verify.dll"
 DOTNET = shutil.which("dotnet") or Path.home() / ".dotnet/dotnet"
 
-# Substitute only the network boundary. Run the real fetch.sh, including SHA-256.
+# Substitute only the network boundary. Run the real XAML, including SHA-256.
 CURL = """#!/bin/sh
 set -eu
 while [ "$1" != "-o" ]; do shift; done
@@ -37,7 +37,7 @@ class Exceptions(unittest.TestCase):
         with tempfile.TemporaryDirectory() as folder:
             work = Path(folder)
             (work / "data").mkdir()
-            for name in ("Main.xaml", "fetch.sh", "OCR.swift", "RAG.swift",
+            for name in ("Main.xaml", "OCR.swift", "RAG.swift",
                          "data/sources.txt", "data/criteria.md", "data/checklist.csv"):
                 shutil.copy(ROOT / name, work / name)
             for name in ("home.html", "product.pdf"):
