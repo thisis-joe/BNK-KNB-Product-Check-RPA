@@ -1,0 +1,127 @@
+// Run against a local service with the completed 2026-12-13 inspection.
+'use strict';
+const assert = require('node:assert/strict');
+const { chromium } = require('playwright');
+const products = require('../data/products.json');
+const base = process.env.BASE || 'http://127.0.0.1:8765/';
+const compact = value => value.toLowerCase().replace(/\s/g, '');
+
+async function verify(browser) {
+  const page = await browser.newPage({viewport:{width:1220, height:850}, hasTouch:true});
+  page.setDefaultTimeout(6000);
+  const errors = [];
+  page.on('pageerror', error => errors.push(error.message));
+  await page.route('**/*', route => {
+    if (route.request().method() === 'GET') return route.continue();
+    errors.push(route.request().url());
+    return route.abort();
+  });
+  await page.goto(base);
+  await page.waitForSelector('#list button');
+  const input = page.getByRole('combobox', {name:'상품 선택'});
+  const group = page.getByRole('combobox', {name:'상품군'});
+  const options = page.locator('#product [role=option]');
+  const visible = selector => page.locator(selector).isVisible();
+  async function checkResults(count) {
+    const query = compact(await input.inputValue());
+    const category = await group.inputValue();
+    const expected = products.filter(p => (!category || category === p.group) && compact(p.name).includes(query));
+    assert.equal(await input.getAttribute('aria-expanded'), 'true');
+    assert.equal(await options.count(), count);
+    assert.deepEqual(await options.evaluateAll(rows => rows.map(row => row.dataset.id)), expected.map(p => p.id));
+    assert.equal(await visible('#emptySearch'), count === 0);
+    if (query && count) {
+      const marks = await options.evaluateAll(rows => rows.map(row => row.querySelector('strong')?.textContent));
+      assert(marks.every(mark => mark && compact(mark) === query));
+    }
+  }
+
+  await page.click('#matched');
+  assert.equal(await page.locator('#list button').count(), 11);
+  const phrase = await page.textContent('#phrase');
+  await page.click('#notify');
+  assert(await visible('#mail'));
+  await page.keyboard.press('Escape');
+  assert.equal(await group.inputValue(), '');
+  await input.click();
+  await checkResults(1483);
+  await input.press('Escape');
+  assert(!await visible('#productPopup'));
+  for (const [query, count] of [['대출',30], ['정기 예금',35], ['카드',22], [' bNk 포춘 ',1],
+    ['0000211861',0], ['자동 점검',0], ['없는상품000',0], ['예금',49]]) {
+    await input.fill(query);
+    await checkResults(count);
+    if (!count) {
+      await input.press('ArrowDown');
+      await input.press('Enter');
+      assert(await visible('#desk'));
+    }
+  }
+  assert.equal(await options.filter({hasText:'BNK 포춘적금'}).count(), 0);
+  await group.selectOption('예금');
+  await checkResults(18);
+  await input.press('ArrowDown');
+  await input.press('ArrowDown');
+  assert.equal(await input.getAttribute('aria-activedescendant'), await options.nth(1).getAttribute('id'));
+  await input.press('Enter');
+  assert.equal(await page.textContent('#productName'), 'The든든예금(시즌2)');
+  assert(!await visible('#productPopup'));
+  await page.waitForResponse('**/api/status');
+  for (const id of ['desk','intro','phrase','evidence','notify','mail','draft','send']) {
+    assert(!await visible('#' + id), id);
+  }
+  assert.equal(await input.inputValue(), '예금');
+  assert.equal(await group.inputValue(), '예금');
+  await input.click();
+  await checkResults(18);
+  await options.nth(2).click();
+  assert.equal(await page.textContent('#productName'), 'The파트너예금');
+  await group.selectOption('대출');
+  await checkResults(0);
+  await page.click('#clearSearch');
+  await checkResults(33);
+  await input.press('ArrowUp');
+  assert.equal(await input.getAttribute('aria-activedescendant'), await options.last().getAttribute('id'));
+  await input.press('Tab');
+  assert(!await visible('#productPopup'));
+  await page.click('#back');
+  assert.equal(await page.getAttribute('#matched','aria-pressed'), 'true');
+  assert.equal(await page.textContent('#phrase'), phrase);
+  assert(await visible('#webRows') && await visible('#paper'));
+  await page.click('#all');
+  assert.equal(await page.locator('#list button').count(), 17);
+  await page.click('#pending');
+  assert.equal(await page.locator('#list button').count(), 6);
+
+  for (const category of new Set(products.map(p => p.group))) {
+    await group.selectOption(category);
+    await checkResults(products.filter(p => p.group === category).length);
+    await options.last().click();
+    assert(await visible('#other'));
+    assert.equal(await page.textContent('#category'), category);
+  }
+  await group.selectOption('');
+  for (const width of [320,390,768,1024,1440]) {
+    await page.setViewportSize({width,height:800});
+    await input.fill('예금');
+    await checkResults(49);
+    assert(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth &&
+      document.querySelector('#product').scrollWidth <= document.querySelector('#product').clientWidth));
+    await options.first().tap();
+    assert(await visible('#desk'));
+    await input.tap();
+    await options.nth(1).tap();
+    assert(await visible('#other'));
+    await page.tap('#clearSearch');
+    await checkResults(1483);
+    await page.tap('header');
+    assert(!await visible('#productPopup'));
+  }
+  assert.deepEqual(errors, []);
+  console.log('PASS product search, highlights, 10 categories, keyboard, touch, 5 widths, isolation and comparison');
+}
+
+(async () => {
+  const browser = await chromium.launch({channel:'chrome'});
+  try { await verify(browser); } finally { await browser.close(); }
+})();
