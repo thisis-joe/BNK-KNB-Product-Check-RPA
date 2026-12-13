@@ -120,13 +120,19 @@ def audit(folder):
     if primary["id"] != run["primary"]:
         raise ValueError("점검 대상 원본 누락")
     for row in run["products"][1:]:
+        same_basis = all(row["fields"][key] and row["fields"][key] == primary["fields"][key]
+                         for key in ("lookup", "months"))
+        if not same_basis:
+            row["warnings"].append("점검 대상과 금리표 조회일 또는 가입기간 대조 불가 · 상품번호 간 비교 보류")
+            row["differences"] = []
+            continue
         row["differences"] = [b["label"] for a,b in zip(primary["checks"],row["checks"])
                               if a["web"] and b["web"] and Decimal(a["web"][:-1]) != Decimal(b["web"][:-1])]
     return run
 
 
 def summary(run):
-    lines = ["동일 상품명 공시와 특약 대조 · 가입일별 적용금리는 별도 확인", *run["errors"]]
+    lines = ["동일 상품명 공시와 특약 대조 · 가입일별 적용금리는 별도 확인", "", "홈페이지 / 설명서 / 특약 순서로 표시합니다. 특약 수치는 거래감사 우대 항목에만 있습니다.", *run["errors"]]
     for row in run["products"]:
         f = {k:v or "미확인" for k,v in row["fields"].items()}
         lines.extend(["", f'상품번호 {row["id"]} · 금리표 조회 {f["lookup"]} · 홈페이지 개정 {f["webRevision"]}',
@@ -136,6 +142,8 @@ def summary(run):
             if check["label"] == "거래감사 우대":
                 values.append(check["terms"])
             lines.append(f'- {check["label"]} · {check["status"]} · '+" / ".join(v or "미확인" for v in values))
+        if row.get("differences"):
+            lines.append("- 점검 대상과 다른 표시값 · "+", ".join(row["differences"]))
         lines.extend("- "+w for w in row["warnings"])
     return "\n".join(lines)
 

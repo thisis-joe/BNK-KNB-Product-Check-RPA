@@ -69,6 +69,8 @@ async function capture(browser, dir, id, primary, documents) {
     },amounts.slice(1));
     result.top = await top.innerText();
     await shot('top',top);
+    result.shots.full = id+'-full.png';
+    await page.screenshot({path:path.join(dir,result.shots.full), fullPage:true, animations:'disabled'});
     for (const [section,name] of [[2,'rates'],[1,'info'],[7,'history'],[3,'links']]) {
       const trigger = page.locator('main div#acc'+section);
       const panel = page.locator('main #sect'+section);

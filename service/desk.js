@@ -283,8 +283,11 @@ function showVersion() {
   version = audit.products[$('version').selectedIndex];
   const f = version.fields;
   const differences = version.differences;
+  const changed = audit.products.filter(row => row.differences?.length).length;
+  for (const option of $('section').options) option.disabled = !version.shots[option.value];
+  if ($('section').selectedOptions[0]?.disabled) $('section').value = 'top';
   text('difference', differences ? (differences.length ? '점검 대상과 다른 표시값 · '+differences.join(', ') :
-    '비교용 공시 · 상담 문구는 점검 대상 기준') : '동일 상품명 공시 '+audit.products.length+'건 · 상담 문구는 점검 대상 기준');
+    '비교용 공시 · 상담 문구는 점검 대상 기준') : '동일 상품명 공시 '+audit.products.length+'건 · 표시값이 다른 공시 '+changed+'건 · 상담 문구는 점검 대상 기준');
   text('dates', '홈페이지 개정 '+(f.webRevision || '미확인')+' · 설명서 작성 '+(f.edition || '미확인'));
   text('effective', '특약 개정 '+(f.revision || '미확인')+' · 시행 '+(f.effective || '미확인')+' · 기존 가입자 '+(f.existing || '미확인'));
   text('auditWarnings', [...audit.errors,...version.warnings].join('\n'));

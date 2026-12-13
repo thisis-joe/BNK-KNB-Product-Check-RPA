@@ -43,13 +43,16 @@ const assert = require('node:assert/strict');
     }
     assert.equal(await page.locator('#evidence a[target="_blank"]').count(),0);
     assert.equal(await page.locator('#auditRows .flag').count(),3);
-    await page.selectOption('#version',alternate.id);
+    for (const row of [original, alternate]) {
+      await page.selectOption('#version',row.id);
+      assert.deepEqual(Object.keys(row.shots).sort(),['full','history','info','links','rates','top']);
+      for (const [key,file] of Object.entries(row.shots)) {
+        await page.selectOption('#section',key);
+        await checkImage('#snapshot',audit.images[file]);
+      }
+    }
     assert.equal(await page.locator('#auditRows .flag').count(),0);
     assert.match(await page.textContent('#auditWarnings'),/개정일 오류/);
-    for (const [key,file] of Object.entries(alternate.shots)) {
-      await page.selectOption('#section',key);
-      await checkImage('#snapshot',audit.images[file]);
-    }
     await page.click('#larger');
     assert.equal(await page.textContent('#magnification'),'125%');
     await page.click('#smaller');

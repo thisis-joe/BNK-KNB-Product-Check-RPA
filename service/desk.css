@@ -140,6 +140,7 @@ details p,details h4{font-size:var(--small)}
 #audit tr.flag td:last-child{color:var(--deep);font-weight:700}
 .documentHead{padding:6px 14px;min-height:49px;background:var(--bg);border-bottom:1px solid var(--line);flex-wrap:wrap;font-size:14px}
 .documentHead #edition{border:0;padding:0}
+#source{min-height:49px;text-wrap:balance}
 #webPaper{max-height:435px;overflow:auto;overscroll-behavior:contain}
 #snapshot{width:100%;display:block}
 #captures .tools{border-bottom:1px solid var(--line)}
