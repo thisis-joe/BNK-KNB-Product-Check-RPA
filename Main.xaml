@@ -27,6 +27,22 @@
       <Variable x:TypeArguments="x:String" Name="statusText"/>
       <Variable x:TypeArguments="x:String" Name="report"/>
     </Sequence.Variables>
+    <If DisplayName="회귀 검사 외에는 공식 자료 수집" Condition='[Environment.GetEnvironmentVariable("DISCLOSURE_FIXTURE") &lt;&gt; "1"]'>
+      <If.Then>
+        <Sequence>
+          <Assign DisplayName="홈페이지 및 설명서 다운로드">
+            <Assign.To><OutArgument x:TypeArguments="proc:Process">[helper]</OutArgument></Assign.To>
+            <Assign.Value><InArgument x:TypeArguments="proc:Process">[System.Diagnostics.Process.Start("/bin/sh", "fetch.sh")]</InArgument></Assign.Value>
+          </Assign>
+          <InvokeMethod DisplayName="수집 종료 대기" MethodName="WaitForExit">
+            <InvokeMethod.TargetObject><InArgument x:TypeArguments="proc:Process">[helper]</InArgument></InvokeMethod.TargetObject>
+          </InvokeMethod>
+          <If DisplayName="수집 오류 확인" Condition="[helper.ExitCode &lt;&gt; 0]">
+            <If.Then><Throw Exception="[New System.IO.IOException(&quot;수집 실행 실패&quot;)]"/></If.Then>
+          </If>
+        </Sequence>
+      </If.Then>
+    </If>
     <Assign DisplayName="로컬 OCR 실행">
       <Assign.To><OutArgument x:TypeArguments="proc:Process">[helper]</OutArgument></Assign.To>
       <Assign.Value><InArgument x:TypeArguments="proc:Process">[System.Diagnostics.Process.Start("/usr/bin/swift", "OCR.swift")]</InArgument></Assign.Value>
@@ -36,6 +52,16 @@
     </InvokeMethod>
     <If DisplayName="OCR 오류 확인" Condition="[helper.ExitCode &lt;&gt; 0]">
       <If.Then><Throw Exception="[New System.IO.IOException(&quot;OCR 실행 실패&quot;)]"/></If.Then>
+    </If>
+    <Assign DisplayName="홈페이지와 PDF 거래 조건 비교">
+      <Assign.To><OutArgument x:TypeArguments="proc:Process">[helper]</OutArgument></Assign.To>
+      <Assign.Value><InArgument x:TypeArguments="proc:Process">[System.Diagnostics.Process.Start("/usr/bin/swift", "Compare.swift")]</InArgument></Assign.Value>
+    </Assign>
+    <InvokeMethod DisplayName="Compare 종료 대기" MethodName="WaitForExit">
+      <InvokeMethod.TargetObject><InArgument x:TypeArguments="proc:Process">[helper]</InArgument></InvokeMethod.TargetObject>
+    </InvokeMethod>
+    <If DisplayName="Compare 오류 확인" Condition="[helper.ExitCode &lt;&gt; 0]">
+      <If.Then><Throw Exception="[New System.IO.IOException(&quot;Compare 실행 실패&quot;)]"/></If.Then>
     </If>
     <Assign DisplayName="PDF 본문 및 OCR 검색 결과 읽기">
       <Assign.To><OutArgument x:TypeArguments="s:String[]">[checks]</OutArgument></Assign.To>

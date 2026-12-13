@@ -10,13 +10,14 @@ if (args.SequenceEqual(new[] { "--run" }))
     return;
 }
 
+Environment.SetEnvironmentVariable("DISCLOSURE_FIXTURE", "1");
 var expected = File.ReadAllLines("tests/expected.csv");
 var temp = Directory.CreateTempSubdirectory("creditflow-");
 try
 {
     Directory.SetCurrentDirectory(temp.FullName);
     Directory.CreateDirectory("data");
-    foreach (var file in new[] { "OCR.swift", "RAG.swift", "data/product.pdf", "data/checklist.csv" })
+    foreach (var file in new[] { "data/home.html", "Compare.swift", "OCR.swift", "RAG.swift", "data/product.pdf", "data/checklist.csv" })
         File.Copy(Path.Combine(root, file), file);
     for (var run = 1; run <= 2; run++)
     {
