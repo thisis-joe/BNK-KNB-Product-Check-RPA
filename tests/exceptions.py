@@ -154,6 +154,15 @@ class Exceptions(unittest.TestCase):
             self.assertEqual(server["files"].keys(), server["outputs"].keys())
             self.assertIn("다시 ON".encode(), server["files"]["/result"])
 
+            desk = json.loads(get("/api/desk")[1])
+            self.assertEqual(len(desk["items"]), 17)
+            self.assertEqual(sum(item["pending"] for item in desk["items"]), 6)
+            self.assertIn("3.45%", desk["mail"]["body"])
+            self.assertIn("중도해지 산식", desk["mail"]["body"])
+            self.assertTrue(get("/report/" + desk["id"])[1].startswith(b"%PDF"))
+            self.assertIn(b"X-Unsent: 1", get("/draft/" + desk["id"])[1])
+            self.assertEqual(get("/draft/stale")[0], 404)
+            self.assertTrue(json.loads(get("/api/log")[1]))
             previous = server["files"].copy()
             for path in ("/review.md", "/recheck.csv"):
                 self.assertEqual(get(path), (200, previous[path]))
@@ -163,6 +172,7 @@ class Exceptions(unittest.TestCase):
                             SCENARIO="hash", FIXTURES=str(ROOT / "data")):
                 server["inspect"]()
             self.assertEqual(server["files"], previous)
+            self.assertEqual(get("/draft/" + desk["id"])[0], 404)
             self.assertEqual(server["status"]["version"], 1)
             self.assertFalse(server["status"]["running"])
             failed, passed = json.loads(get("/api/history")[1])

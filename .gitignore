@@ -17,3 +17,5 @@ comparison.*
 data/first-page.txt
 data/pages.json
 recheck.csv
+
+__pycache__/

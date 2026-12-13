@@ -5,19 +5,28 @@ import os
 import shutil
 import sqlite3
 import subprocess
+import sys
 import tempfile
 import threading
 from contextlib import closing
 from datetime import datetime
+from email import policy
 from time import monotonic
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
+if not __package__:
+    sys.path.insert(0, str(ROOT))
+from service import handoff
+
 HISTORY = ROOT / ".local/history/runs.sqlite3"
 HOST = "127.0.0.1:8765"
 lock = threading.Lock()
-status = dict(running=False, message="점검을 시작하세요", version=0, log=[], completed="", historyWarning="")
+status = dict(running=False, message="점검을 시작하세요", version=0, log=[], completed="", historyWarning="",
+              inspection="", failed=False, delivery="idle")
+desk = {}
+attachments = {}
 files = {}
 outputs = {
     "/result": ("preview.html", "text/html; charset=utf-8"),
@@ -61,7 +70,7 @@ def inspect():
     label = "작업 폴더 준비"
     warning = ""
     failure = ""
-    env = os.environ.copy()
+    env = {k: v for k, v in os.environ.items() if not k.startswith(("DISCLOSURE_MAIL_", "DISCLOSURE_SMTP_"))}
     env.pop("DISCLOSURE_FIXTURE", None)
     env["PATH"] = str(Path.home() / ".dotnet") + ":" + env["PATH"]
     try:
@@ -105,6 +114,12 @@ def inspect():
                                   rechecks=count_rows(work / "recheck.csv"))
             label = "결과 파일 확인"
             result = {key: (work / path).read_bytes() for key, (path, _) in outputs.items()}
+            label = "상담 안내 구성"
+            completed = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+            summary, documents = handoff.prepare(work, result, completed, env)
+            if summary["mail"].get("error"):
+                with lock:
+                    status["log"].append(summary["mail"]["error"])
         record["success"] = True
     except Exception as error:
         # Keep raw process output and local paths out of persistent history.
@@ -117,19 +132,46 @@ def inspect():
     except (OSError, sqlite3.Error):
         warning = "실행 이력 저장 실패"
     with lock:
-        status.update(running=False, historyWarning=warning)
+        status.update(running=False, historyWarning=warning, failed=not record["success"])
         if record["success"]:
             files.update(result)
-            status.update(version=status["version"] + 1, message="점검 완료",
-                          completed=datetime.now().strftime("%Y-%m-%d %H:%M:%S"))
+            desk.clear()
+            desk.update(summary)
+            attachments.clear()
+            attachments.update(documents)
+            status.update(inspection=desk["id"], delivery="idle", version=status["version"] + 1, message="점검 완료",
+                          completed=completed)
         else:
             status.update(message="점검 실패 · 실행 로그 확인")
+
+
+def deliver(inspection):
+    with lock:
+        if (not inspection or inspection != status["inspection"] or status["running"] or status["failed"]
+                or status["delivery"] not in ("idle", "failed") or not attachments or not desk["mail"]["ready"]):
+            return 409
+        status["delivery"] = "sending"
+    # /api/run and other submissions stay blocked until the SMTP result is known.
+    result = "unknown"
+    try:
+        handoff.send(desk["mail"], attachments)
+        result, code = "sent", 200
+    except handoff.Unconfirmed:
+        result, code = "unknown", 502
+    except (OSError, ValueError):
+        result, code = "failed", 502
+    finally:
+        with lock:
+            status["delivery"] = result
+    return code
 
 
 class Handler(BaseHTTPRequestHandler):
     def reply(self, code, body=b"", mime="application/json"):
         self.send_response(code)
         self.send_header("Content-Type", mime)
+        if mime == "message/rfc822":
+            self.send_header("Content-Disposition", 'attachment; filename="DisclosureCheck.eml"')
         self.send_header("Content-Length", str(len(body)))
         self.send_header("Cache-Control", "no-store")
         self.send_header("X-Frame-Options", "SAMEORIGIN")
@@ -142,6 +184,9 @@ class Handler(BaseHTTPRequestHandler):
             return self.reply(403)
         if self.path == "/":
             return self.reply(200, (ROOT / "service/index.html").read_bytes(), "text/html; charset=utf-8")
+        if self.path in ("/desk.css", "/desk.js"):
+            mime = "text/css" if self.path.endswith(".css") else "text/javascript"
+            return self.reply(200, (ROOT / "service" / self.path[1:]).read_bytes(), mime + "; charset=utf-8")
         if self.path == "/api/history":
             try:
                 return self.reply(200, json.dumps(history()).encode())
@@ -149,7 +194,17 @@ class Handler(BaseHTTPRequestHandler):
                 return self.reply(503, b'[]')
         with lock:
             if self.path == "/api/status":
-                body, mime = json.dumps(status).encode(), "application/json"
+                body, mime = json.dumps({k: v for k, v in status.items() if k != "log"}).encode(), "application/json"
+            elif self.path == "/api/log":
+                body, mime = json.dumps(status["log"]).encode(), "application/json"
+            elif self.path == "/api/desk" and desk:
+                body, mime = json.dumps(desk).encode(), "application/json"
+            elif attachments and self.path == "/report/" + desk["id"]:
+                body, mime = attachments[handoff.PDF], "application/pdf"
+            elif (attachments and self.path == "/draft/" + desk["id"] and not status["running"]
+                  and not status["failed"] and status["delivery"] in ("idle", "failed")):
+                body = handoff.message(desk["mail"], attachments).as_bytes(policy=policy.SMTP)
+                mime = "message/rfc822"
             elif self.path in files:
                 body, mime = files[self.path], outputs[self.path][1]
             else:
@@ -157,11 +212,13 @@ class Handler(BaseHTTPRequestHandler):
         return self.reply(404) if body is None else self.reply(200, body, mime)
 
     def do_POST(self):
-        if (self.path != "/api/run" or self.headers.get("Host") != HOST or
+        if (self.path not in ("/api/run", "/api/send") or self.headers.get("Host") != HOST or
                 self.headers.get("Origin") != "http://" + HOST or self.headers.get("X-Run") != "1"):
             return self.reply(403)
+        if self.path == "/api/send":
+            return self.reply(deliver(self.headers.get("X-Inspection")), b'{}')
         with lock:
-            if status["running"]:
+            if status["running"] or status["delivery"] == "sending":
                 return self.reply(409)
             status.update(running=True, log=[], message="점검 시작")
             threading.Thread(target=inspect, daemon=True).start()
