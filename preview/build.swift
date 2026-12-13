@@ -1,4 +1,5 @@
 import PDFKit
+import CryptoKit
 
 func read(_ path: String) throws -> String {
     try String(contentsOfFile: path, encoding: .utf8).replacingOccurrences(of: "\u{FEFF}", with: "")
@@ -48,7 +49,35 @@ let checks = zip(comparison, anchors).map { row, anchor -> [String:Any] in
             "excerpt":[row["left"]!,row["right"]!]]
 }
 let source = try read("data/sources.txt").components(separatedBy:"\n")[0]
-let json = try JSONSerialization.data(withJSONObject: ["items":items, "checks":checks, "pages":pages, "source":source, "date":comparison[0]["date"]!, "edition":comparison[0]["edition"]!], options: [.withoutEscapingSlashes])
+// Only embed the images of this inspection. Never execute acquired HTML in the viewer.
+func rateEvidence() throws -> [String:Any]? {
+    guard FileManager.default.fileExists(atPath: "rate-audit.json") else { return nil }
+    let manifest = try JSONDecoder().decode([String:String].self, from: Data(contentsOf: URL(fileURLWithPath:"rate-audit.json")))
+    guard let path = manifest["folder"], path.range(of: "^data/rate-runs/[a-f0-9]{32}$", options:.regularExpression) != nil
+        else { throw CocoaError(.fileReadCorruptFile) }
+    let folder = URL(fileURLWithPath:path, isDirectory:true)
+    var audit = try JSONSerialization.jsonObject(with:Data(contentsOf:folder.appendingPathComponent("audit.json"))) as! [String:Any]
+    let rows = audit["products"] as! [[String:Any]]
+    let docs = audit["documents"] as! [String:[String:Any]]
+    let ids = rows[0]["files"] as! [String:String]
+    func hash(_ file:String) throws -> String {
+        SHA256.hash(data:try Data(contentsOf:URL(fileURLWithPath:file))).map {String(format:"%02x",$0)}.joined()
+    }
+    guard try hash("data/home.html") == rows[0]["htmlHash"] as? String,
+          try hash("data/product.pdf") == docs[ids["description"]!]?["sha256"] as? String
+        else { throw CocoaError(.fileReadCorruptFile) }
+    var images = [String:String]()
+    for url in try FileManager.default.contentsOfDirectory(at:folder,includingPropertiesForKeys:nil) {
+        guard ["png","jpg"].contains(url.pathExtension) else { continue }
+        if url.lastPathComponent.hasPrefix(ids["description"]!+"-") { continue }
+        let mime = url.pathExtension == "png" ? "png" : "jpeg"
+        images[url.lastPathComponent] = "data:image/"+mime+";base64," + (try Data(contentsOf:url)).base64EncodedString()
+    }
+    audit["images"] = images
+    return audit
+}
+let audit:Any = try rateEvidence() ?? NSNull()
+let json = try JSONSerialization.data(withJSONObject: ["items":items, "checks":checks, "pages":pages, "source":source, "date":comparison[0]["date"]!, "edition":comparison[0]["edition"]!, "audit":audit], options: [.withoutEscapingSlashes])
 let data = String(decoding: json, as: UTF8.self).replacingOccurrences(of: "<", with: "\\u003c")
 try read("preview/template.html").replacingOccurrences(of: "/*DATA*/", with: data)
     .write(toFile: "preview.html", atomically: true, encoding: .utf8)
@@ -56,6 +85,6 @@ try read("preview/template.html").replacingOccurrences(of: "/*DATA*/", with: dat
 // Share the same PDF rendering and anchor positions with the local consultation view.
 if CommandLine.arguments.contains("--desk") {
     let positions = (checks + items).map { ["name": $0["name"]!, "y": $0["y"]!] }
-    try JSONSerialization.data(withJSONObject: ["pages": pages, "positions": positions])
+    try JSONSerialization.data(withJSONObject: ["pages": pages, "positions": positions, "audit":audit])
         .write(to: URL(fileURLWithPath: "viewer.json"), options: .atomic)
 }

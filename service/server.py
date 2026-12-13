@@ -20,8 +20,9 @@ if not __package__:
     sys.path.insert(0, str(ROOT))
 from service import handoff
 
-HISTORY = ROOT / ".local/history/runs.sqlite3"
-HOST = "127.0.0.1:8765"
+PORT = int(os.getenv("DISCLOSURE_PORT", "8765"))
+HISTORY = ROOT / ".local/history" / ("runs.sqlite3" if PORT == 8765 else f"{PORT}/runs.sqlite3")
+HOST = f"127.0.0.1:{PORT}"
 lock = threading.Lock()
 status = dict(running=False, message="점검을 시작하세요", version=0, log=[], completed="", historyWarning="",
               inspection="", failed=False, delivery="idle")
@@ -72,12 +73,15 @@ def inspect():
     failure = ""
     env = {k: v for k, v in os.environ.items() if not k.startswith(("DISCLOSURE_MAIL_", "DISCLOSURE_SMTP_"))}
     env.pop("DISCLOSURE_FIXTURE", None)
-    env["PATH"] = str(Path.home() / ".dotnet") + ":" + env["PATH"]
+    env["PATH"] = str(Path.home() / ".dotnet") + ":" + env["PATH"] + ":/opt/homebrew/bin:/usr/local/bin"
+    env["NODE_PATH"] = str(ROOT / "automation/node_modules")
     try:
         with tempfile.TemporaryDirectory(prefix="bnk-knb-product-check-rpa-") as folder:
             work = Path(folder)
             shutil.copytree(ROOT / "workflows", work / "workflows")
-            for name in ("Main.xaml", "OCR.swift", "RAG.swift",
+            shutil.copytree(ROOT / "automation", work / "automation",
+                            ignore=shutil.ignore_patterns("node_modules", "__pycache__"))
+            for name in ("data/products.json", "Main.xaml", "OCR.swift", "RAG.swift",
                          "data/criteria.md", "data/checklist.csv", "data/workflow.json", "data/sources.txt",
                          "preview/build.swift", "preview/template.html"):
                 (work / name).parent.mkdir(exist_ok=True)
@@ -121,11 +125,23 @@ def inspect():
             if [x["name"] for x in viewer["positions"]] != [x["name"] for x in summary["items"]]:
                 raise ValueError("점검 항목과 설명서 근거가 일치하지 않습니다.")
             summary["pages"] = viewer["pages"]
+            summary["audit"] = viewer["audit"]
+            if not summary["audit"]:
+                raise ValueError("교차 검증 원문 누락")
             for item, position in zip(summary["items"], viewer["positions"]):
                 item["y"] = position["y"]
             if summary["mail"].get("error"):
                 with lock:
                     status["log"].append(summary["mail"]["error"])
+            label = "교차 검증 원문 보관"
+            manifest = json.loads((work / "rate-audit.json").read_bytes())
+            HISTORY.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+            archive = HISTORY.parent / "rate-runs"
+            archive.mkdir(mode=0o700, parents=True, exist_ok=True)
+            with tempfile.TemporaryDirectory(dir=archive) as staging:
+                bundle = Path(staging) / "evidence"
+                shutil.copytree(work / manifest["folder"], bundle)
+                bundle.rename(archive / summary["id"])
         record["success"] = True
     except Exception as error:
         # Keep raw process output and local paths out of persistent history.
@@ -234,4 +250,4 @@ class Handler(BaseHTTPRequestHandler):
 
 
 if __name__ == "__main__":
-    ThreadingHTTPServer(("127.0.0.1", 8765), Handler).serve_forever()
+    ThreadingHTTPServer(("127.0.0.1", PORT), Handler).serve_forever()
