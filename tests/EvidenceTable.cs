@@ -41,6 +41,8 @@ public class EvidenceTable
     private readonly Dictionary<string, string[]> excerpts = new();
     private readonly List<string> rows = new();
 
+    public string[] GetExcerpts(string name) => excerpts[name.Normalize()];
+
     public bool Contains(string name) => excerpts.ContainsKey(name.Normalize());
 
     public void Append(string name, int pdfPage, int ocrPage, string pdfText, string ocrText)
