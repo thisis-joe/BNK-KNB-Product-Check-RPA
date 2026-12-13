@@ -23,11 +23,19 @@ class Deposits(unittest.TestCase):
         self.assertIsNone(month_rate("12개월 1.00 %","2"))
         self.assertIsNone(month_rate("3개월 이상~6개월 1.00 %","6"))
 
+    def test_balances_and_periods(self):
+        from automation.deposits import balance_rates
+        self.assertEqual(month_rate("6개월 이상~12개월 미만 1.00 %","6"),'1.00')
+        self.assertIsNone(month_rate("6개월 이상~12개월 미만 1.00 %","12"))
+        table = "약정금리 500,000원 미만 0.01 % 500,000원 이상 0.01 %"
+        self.assertEqual(balance_rates(table,'적용이율연0.01%'),('0.01','0.01'))
+        self.assertIsNone(balance_rates(table.replace('미만 0.01','미만 1.00'),'')[0])
+
     def test_wrong_attachment(self):
         row = dict(ROW,id='0000000001',errors=[],notes=[],shots={'top':'a'},elapsed=12,url='',htmlHash='',
                    files={'description':'1'},captured='')
         result = process(row,{'1':{'text':[PDF.replace('테스트','다른')],'ocr':['']}})
-        self.assertFalse(result['files'])
+        self.assertEqual(result['unverified'],['description'])
         self.assertEqual(len(result['items']),17)
         self.assertTrue(all(x['pending'] for x in result['items']))
 

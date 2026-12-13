@@ -55,12 +55,17 @@ def dates(row, pdf, terms):
 
 
 def month_rate(text, month):
-    # Only exact, single-term rows. Do not match 2 months inside 12 or a range endpoint.
+    # Respect open and closed boundaries. A missing bound is not inferred.
     values = []
     for line in text.splitlines():
         value = re.fullmatch(r'(?:\[만기지급식\])?'+month+r'개월'+RATE,clean(line))
         if value:
             values.append(value[1])
+        interval = re.fullmatch(r'(?:\[만기지급식\])?(\d+)개월(이상|초과)~(\d+)개월(미만|이하)'+RATE,clean(line))
+        if interval:
+            low,lo,high,hi,rate = interval.groups()
+            if int(low)+(lo=='초과')<=int(month)<=int(high)-(hi=='미만'):
+                values.append(rate)
     return values[0] if len(values)==1 else None
 
 
@@ -76,10 +81,43 @@ def pdf_rates(pdf, month):
         values = re.findall(RATE,horizontal[1])
         if len(periods)==len(values) and periods.count(month)==1:
             return values[periods.index(month)],None,None
-    single = extract(r'기본이율\(연%?,세전\)(?:'+month+r'개월)?연'+RATE,pdf)
-    if single and re.search(r'(?:가입|계약)기간(?:'+month+r'개월|'+str(int(month)//12)+r'년제)(?:가입채널|계약의해지)',pdf):
-        return single,None,None
+    span = extract(r'계약기간기본이율(?:기본이율)?(?:\(연,세전\))?(\d+)개월~(\d+)개월'+RATE,pdf)
+    if span and int(span[0])<=int(month)<=int(span[1]):
+        return span[2],None,None
+    matrix = extract(r'계약기간((?:\d+개월~\d+개월미만)+\d+개월)기본이율연이율((?:[\d.]+%)+)\(연,세전\)',pdf)
+    if matrix:
+        ranges = re.findall(r'(\d+)개월(?:~(\d+)개월미만)?',matrix[0])
+        values = re.findall(RATE,matrix[1])
+        if len(ranges)==len(values):
+            hits = [rate for (lo,hi),rate in zip(ranges,values)
+                    if (int(lo)<=int(month)<int(hi) if hi else lo==month)]
+            if len(hits)==1:
+                return hits[0],None,None
+    if int(month)%12==0:
+        years = str(int(month)//12)
+        annual = extract(r'기본이율(?:\('+years+r'년제기준\):|:'+years+'년제)연'+RATE,pdf)
+        if annual:
+            return annual,None,None
+    basic = re.search(r'기본이율\(연%?,세전\)([^※]{1,90})',pdf)
+    if basic:
+        explicit = extract(r'(?<!\d)'+month+r'개월연'+RATE,basic[1])
+        if explicit:
+            return explicit,None,None
+        single = extract(r'^(?:■기본이율:)?연'+RATE,basic[1])
+        if single and (re.search(r'(?:가입|계약)기간'+month+r'개월(?:가입채널|계약의해지|적립방법)',pdf)
+                       or (int(month)%12==0 and '가입기간'+str(int(month)//12)+'년제가입채널' in pdf)):
+            return single,None,None
     return None,None,None
+
+
+def balance_rates(table,pdf):
+    # A single quoted rate may be compared only if it covers the entire balance.
+    body = clean(re.split('이자계산|이자지급|우대금리',table)[0]).split('약정금리')[-1]
+    flat = re.fullmatch('-'+RATE,body)
+    split = re.fullmatch(r'([\d,]+)원미만'+RATE+r'\1원이상'+RATE,body)
+    web = flat[1] if flat else split[2] if split and Decimal(split[2])==Decimal(split[3]) else None
+    other = extract(r'(?:기본이율:?|적용이율(?:\(연(?:이율|%),세전\))?(?:이율)?)(?:연)?'+RATE,pdf)
+    return web,other
 
 
 def compare(row,pdf,contract):
@@ -97,6 +135,10 @@ def compare(row,pdf,contract):
     f['months'] = month
     comparable = bool(month and agreed and '세전' in table and re.search('만기(?:일시)?지급',pdf)
                       and '세전' in pdf and f['lookup'])
+    if not month and '제한없음' in top:
+        agreed,other = balance_rates(table,pdf)
+        comparable = bool(agreed and other and '세전' in table and '세전' in pdf and f['lookup'])
+        f['balance'] = True
     if not comparable or not other:
         warnings.append('동일 기간·세전·지급 방식의 금리 근거 부족 · 수치 비교 보류')
     if base and agreed and Decimal(base)!=Decimal(agreed):
@@ -166,6 +208,7 @@ def process(row,docs):
         return output
     output.update(url=row['url'],captured=row['captured'],htmlHash=row['htmlHash'])
     texts = {}
+    output['unverified'] = []
     for kind,serial in row.get('files',{}).items():
         doc = docs.get(serial)
         if not doc:
@@ -173,10 +216,14 @@ def process(row,docs):
             continue
         body = clean(''.join(a or b for a,b in zip(doc['text'],doc['ocr'])))
         label = '설명서' if kind=='description' else '특약'
-        if key(row['name']) not in key(body[:500]) or label not in body[:500]:
+        title = key(row['name'])
+        if title=='양도성예금증서cd':
+            title = '양도성예금증서'
+        output['files'][kind] = serial
+        if title not in key(body[:500]) or label not in body[:500]:
+            output['unverified'].append(kind)
             output['notes'].append(label+' 표제 불일치 · 대조 보류')
             continue
-        output['files'][kind] = serial
         texts[kind] = body
     pdf = texts.get('description','')
     result = compare(row,pdf,texts.get('terms',''))
@@ -196,8 +243,10 @@ def process(row,docs):
             condition_values(clean(row.get('info',''))),condition_values(pdf)):
         status = '보류' if not web or not value else '일치' if web==value else '표기 차이'
         items.append(item(name,web,value,status,'같은 조건의 표기가 일치합니다.' if status=='일치' else '기간과 납입 단위를 원문에서 확인하세요.'))
-    items.extend(notices(docs.get(output['files'].get('description'),{})))
+    items.extend(notices(docs[output['files']['description']] if pdf else {}))
     output['items'] = items
+    if result['warnings']:
+        items[0]['why'] += ' ' + ' '.join(result['warnings'])
     return output
 
 
