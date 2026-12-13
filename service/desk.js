@@ -289,7 +289,7 @@ function select(item, move = false) {
   text('item', item.name);
   text('tag', item.label);
   $('tag').classList.toggle('review', item.pending);
-  text('reason', item.pending ? '확인이 필요한 이유' : '점검 결과');
+  text('reason', item.pending ? '확인이 필요한 이유' : '자동 대조 완료');
   text('why', item.why);
   renderPhrase(item.script);
   text('feedback', '');
@@ -301,9 +301,15 @@ function select(item, move = false) {
     }
   }
 }
+const filters = ['pending', 'matched', 'context'];
+function category(item) {
+  if (item.pending) return 'pending';
+  return item.state === '일치' ? 'matched' : 'context';
+}
+
 function filter(mode) {
-  const items = desk.items.filter(x => mode === 'all' || x.pending === (mode === 'pending'));
-  for (const id of ['pending', 'matched', 'all']) active(id, mode === id);
+  const items = desk.items.filter(item => category(item) === mode);
+  for (const id of filters) active(id, mode === id);
   $('list').replaceChildren();
   let group;
   for (const item of items) {
@@ -325,7 +331,7 @@ function filter(mode) {
   const list = $('list'), current = list.querySelector('[aria-current=true]');
   list.scrollTop = current.offsetTop - list.offsetTop - list.clientHeight / 2;
 }
-for (const id of ['pending', 'matched', 'all']) $(id).onclick = () => filter(id);
+for (const id of filters) $(id).onclick = () => filter(id);
 $('copy').onclick = async () => {
   const item = selected;
   try {
@@ -462,13 +468,12 @@ function display(s) {
     return;
   }
   if (prev?.inspection !== s.inspection) {
-    const count = reviews().length;
-    $('pending').querySelector('b').textContent = count;
-    $('matched').querySelector('b').textContent = desk.items.length - count;
-    $('matched').disabled = count === desk.items.length;
-    $('all').querySelector('b').textContent = desk.items.length;
-    $('pending').disabled = !count;
-    filter(count ? 'pending' : 'all');
+    for (const id of filters) {
+      const count = desk.items.filter(item => category(item) === id).length;
+      $(id).querySelector('b').textContent = count;
+      $(id).disabled = !count;
+    }
+    filter(filters.find(id => !$(id).disabled));
   }
   text('stamp', (s.failed || s.running ? '직전 완료 ' : '') + s.completed);
   text('state', s.running ? stage : s.failed ? '이전 결과' : '점검 완료');

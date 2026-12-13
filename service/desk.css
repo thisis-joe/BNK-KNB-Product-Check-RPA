@@ -90,7 +90,7 @@ main{padding-block:22px}
 .switch{display:flex;gap:10px;padding:0 18px;border-bottom:1px solid var(--line)}
 .switch button{border:0;border-radius:0;border-bottom:3px solid transparent;color:var(--sub);min-height:46px}
 .switch button[aria-pressed=true]{border-color:var(--brand);color:var(--deep)}
-.switch b{font-variant-numeric:tabular-nums}
+.switch b{font-variant-numeric:tabular-nums;white-space:nowrap}
 #list{max-height:260px;overflow:auto;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px;padding:10px 16px}
 #list h3{grid-column:1/-1;font-size:var(--small);color:var(--sub);margin:0 4px}
 #list button{border:1px solid var(--line);justify-content:space-between;text-align:left;padding:6px 10px;flex-wrap:wrap;gap:3px}
@@ -132,10 +132,12 @@ details p,details h4{font-size:var(--small)}
 #image{display:block;width:100%}
 #mark{position:absolute;left:7%;right:7%;height:2.5%;transform:translateY(-50%);background:#ffda404a;border-left:4px solid #f1ad04;pointer-events:none}
 @media(min-width:1051px){
-  #list{grid-template-columns:80px repeat(4,minmax(0,1fr))}
-  #list h3{grid-column:1;align-self:center}
-  #list:has(button:nth-of-type(8)) h3{grid-column:1/-1}
-  #list:has(button:nth-of-type(8)){grid-template-columns:repeat(4,minmax(0,1fr))}
+  #list:not(:has(button + button + button + button + button)){grid-template-columns:80px repeat(4,minmax(0,1fr))}
+  #list:not(:has(button + button + button + button + button)) h3{grid-column:1;align-self:center}
+}
+@media(min-width:1150px){
+  #list:has(h3:only-of-type):has(button:nth-of-type(5):last-child){grid-template-columns:80px repeat(5,minmax(0,1fr))}
+  #list:has(h3:only-of-type):has(button:nth-of-type(5):last-child) h3{grid-column:1;align-self:center}
 }
 body:has(dialog[open]){overflow:hidden}
 dialog{position:fixed;padding:0;color:var(--ink);max-height:91dvh;max-width:none;width:min(730px,94vw);margin:auto;box-shadow:0 24px 85px #29262440;overflow:hidden}

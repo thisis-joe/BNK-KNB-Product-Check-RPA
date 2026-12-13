@@ -49,7 +49,7 @@ async function verify(browser) {
   await page.getByRole('link', {name:'맨 위로'}).click();
   assert(await home.evaluate(e => e === document.activeElement));
   await page.click('#matched');
-  assert.equal(await page.locator('#list button').count(), 11);
+  assert.equal(await page.locator('#list button').count(), 5);
   const phrase = await page.textContent('#phrase');
   await page.click('#notify');
   assert(await visible('#mail'));
@@ -100,10 +100,14 @@ async function verify(browser) {
   assert.equal(await page.getAttribute('#matched','aria-pressed'), 'true');
   assert.equal(await page.textContent('#phrase'), phrase);
   assert(await visible('#webRows') && await visible('#paper'));
-  await page.click('#all');
-  assert.equal(await page.locator('#list button').count(), 17);
+  assert.equal(await page.locator('.switch button').count(), 3);
+  assert.equal(await page.locator('#all').count(), 0);
+  await page.click('#context');
+  assert.equal(await page.locator('#list button').count(), 5);
+  assert.equal(await page.textContent('#tag'), '맥락 일치');
+  assert.equal(await page.textContent('#reason'), '자동 대조 완료');
   await page.click('#pending');
-  assert.equal(await page.locator('#list button').count(), 6);
+  assert.equal(await page.locator('#list button').count(), 7);
 
   for (const category of new Set(products.map(p => p.group))) {
     await group.selectOption(category);

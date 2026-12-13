@@ -33,6 +33,7 @@ const assert = require('node:assert/strict');
       assert(await page.locator('#evidence').isVisible());
     }
     await check('기본금리',['2.00%','2.3%']);
+    await check('약정금리',['2.30%','2.3%']);
     await check('최고금리',['3.45%','3.60%']);
     await check('우대금리',['1.45%','1.30%']);
     await check('중도해지 산식',[]);
@@ -47,6 +48,7 @@ const assert = require('node:assert/strict');
     assert.equal(await page.evaluate(() => window.copied), await phrase.textContent());
     await check('최소 가입금액',['1,000,000원']);
     await check('최대 가입금액',['5,000,000,000원']);
+    await page.click('#context');
     await check('가입대상',[]);
     assert.deepEqual(errors,[]);
     console.log('PASS comparison removal and numeric emphasis, including plain guidance');
