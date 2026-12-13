@@ -1,0 +1,97 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<Activity xmlns="http://schemas.microsoft.com/netfx/2009/xaml/activities" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" xmlns:proc="clr-namespace:System.Diagnostics;assembly=System.Diagnostics.Process" xmlns:s="clr-namespace:System;assembly=System.Private.CoreLib" xmlns:scg="clr-namespace:System.Collections.Generic;assembly=System.Private.CoreLib" xmlns:st="clr-namespace:System.Text;assembly=System.Private.CoreLib" xmlns:io="clr-namespace:System.IO;assembly=System.Private.CoreLib" xmlns:rx="clr-namespace:System.Text.RegularExpressions;assembly=System.Text.RegularExpressions" xmlns:local="clr-namespace:Disclosure;assembly=Verify" x:Class="Generate">
+  <x:Members>
+    <x:Property Name="Reviews" Type="InArgument(local:ReviewTable)"/>
+  </x:Members>
+  <TextExpression.NamespacesForImplementation>
+    <scg:List x:TypeArguments="x:String">
+      <x:String>System</x:String>
+      <x:String>System.IO</x:String>
+      <x:String>System.Linq</x:String>
+      <x:String>System.Text.RegularExpressions</x:String>
+      <x:String>Disclosure</x:String>
+    </scg:List>
+  </TextExpression.NamespacesForImplementation>
+  <TextExpression.ReferencesForImplementation>
+    <scg:List x:TypeArguments="AssemblyReference">
+      <AssemblyReference>System.Private.CoreLib</AssemblyReference>
+      <AssemblyReference>System.Diagnostics.Process</AssemblyReference>
+      <AssemblyReference>System.ComponentModel.Primitives</AssemblyReference>
+      <AssemblyReference>System.Runtime</AssemblyReference>
+      <AssemblyReference>Verify</AssemblyReference>
+      <AssemblyReference>System.Linq</AssemblyReference>
+      <AssemblyReference>System.Collections</AssemblyReference>
+      <AssemblyReference>System.Text.RegularExpressions</AssemblyReference>
+    </scg:List>
+  </TextExpression.ReferencesForImplementation>
+  <Sequence>
+    <If DisplayName="생성 대상이 있을 때만 Apple 모델 일괄 호출" Condition="[reviews.RequestCount &gt; 0]">
+      <If.Then>
+        <Sequence>
+          <TryCatch>
+            <TryCatch.Try>
+              <InvokeMethod DisplayName="Swift 추론 요청 및 응답 수신" MethodName="Run">
+                <InvokeMethod.TargetObject><InArgument x:TypeArguments="local:ReviewTable">[reviews]</InArgument></InvokeMethod.TargetObject>
+              </InvokeMethod>
+            </TryCatch.Try>
+            <TryCatch.Catches>
+              <Catch x:TypeArguments="s:Exception">
+                <ActivityAction x:TypeArguments="s:Exception">
+                  <ActivityAction.Argument><DelegateInArgument x:TypeArguments="s:Exception" Name="modelError"/></ActivityAction.Argument>
+                  <WriteLine Text='["로컬 생성 실패 · 근거 유지 · " &amp; modelError.Message]'/>
+                </ActivityAction>
+              </Catch>
+            </TryCatch.Catches>
+          </TryCatch>
+          <ForEach x:TypeArguments="local:ReviewRow" DisplayName="초안 또는 미생성 사유 기록" Values="[reviews.Rows.Where(Function(r) Not r.NeedsReview)]">
+            <ActivityAction x:TypeArguments="local:ReviewRow">
+              <ActivityAction.Argument><DelegateInArgument x:TypeArguments="local:ReviewRow" Name="entry"/></ActivityAction.Argument>
+              <Sequence>
+                <Sequence.Variables>
+                  <Variable x:TypeArguments="local:ModelReply" Name="reply"/>
+                </Sequence.Variables>
+                <Assign DisplayName="항목명으로 응답 연결">
+                  <Assign.To><OutArgument x:TypeArguments="local:ModelReply">[reply]</OutArgument></Assign.To>
+                  <Assign.Value><InArgument x:TypeArguments="local:ModelReply">[reviews.Reply(entry.Item)]</InArgument></Assign.Value>
+                </Assign>
+                <Switch x:TypeArguments="x:String" Expression='[If(reply Is Nothing, "", reply.Status)]'>
+                  <Switch.Default>
+                    <Assign DisplayName="오류 또는 응답 누락">
+                      <Assign.To><OutArgument x:TypeArguments="x:String">[entry.Note]</OutArgument></Assign.To>
+                      <Assign.Value><InArgument x:TypeArguments="x:String">["미생성 (로컬 생성 오류)"]</InArgument></Assign.Value>
+                    </Assign>
+                  </Switch.Default>
+                  <If x:Key="ok" Condition="[String.IsNullOrWhiteSpace(reply.Text)]">
+                    <If.Then>
+                      <Assign DisplayName="빈 응답">
+                        <Assign.To><OutArgument x:TypeArguments="x:String">[entry.Note]</OutArgument></Assign.To>
+                        <Assign.Value><InArgument x:TypeArguments="x:String">["미생성 (빈 응답)"]</InArgument></Assign.Value>
+                      </Assign>
+                    </If.Then>
+                    <If.Else>
+                      <Assign DisplayName="초안 표시">
+                        <Assign.To><OutArgument x:TypeArguments="x:String">[entry.Note]</OutArgument></Assign.To>
+                        <Assign.Value><InArgument x:TypeArguments="x:String">["AI 초안 · 담당자 확인 필요 — " &amp; Regex.Replace(reply.Text.Trim(), "[\r\n]+", " ")]</InArgument></Assign.Value>
+                      </Assign>
+                    </If.Else>
+                  </If>
+                  <Assign x:Key="disabled" DisplayName="비활성">
+                    <Assign.To><OutArgument x:TypeArguments="x:String">[entry.Note]</OutArgument></Assign.To>
+                    <Assign.Value><InArgument x:TypeArguments="x:String">["미생성 (모델 비활성)"]</InArgument></Assign.Value>
+                  </Assign>
+                  <Assign x:Key="unavailable" DisplayName="사용 불가">
+                    <Assign.To><OutArgument x:TypeArguments="x:String">[entry.Note]</OutArgument></Assign.To>
+                    <Assign.Value><InArgument x:TypeArguments="x:String">["미생성 (로컬 모델 사용 불가)"]</InArgument></Assign.Value>
+                  </Assign>
+                </Switch>
+              </Sequence>
+            </ActivityAction>
+          </ForEach>
+        </Sequence>
+      </If.Then>
+    </If>
+    <InvokeMethod DisplayName="review.md 저장" MethodName="Save">
+      <InvokeMethod.TargetObject><InArgument x:TypeArguments="local:ReviewTable">[reviews]</InArgument></InvokeMethod.TargetObject>
+    </InvokeMethod>
+  </Sequence>
+</Activity>

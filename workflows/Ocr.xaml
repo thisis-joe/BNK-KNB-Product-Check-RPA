@@ -1,0 +1,39 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<Activity xmlns="http://schemas.microsoft.com/netfx/2009/xaml/activities" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" xmlns:proc="clr-namespace:System.Diagnostics;assembly=System.Diagnostics.Process" xmlns:s="clr-namespace:System;assembly=System.Private.CoreLib" xmlns:scg="clr-namespace:System.Collections.Generic;assembly=System.Private.CoreLib" xmlns:st="clr-namespace:System.Text;assembly=System.Private.CoreLib" xmlns:io="clr-namespace:System.IO;assembly=System.Private.CoreLib" xmlns:rx="clr-namespace:System.Text.RegularExpressions;assembly=System.Text.RegularExpressions" xmlns:local="clr-namespace:Disclosure;assembly=Verify" x:Class="Ocr">
+  <TextExpression.NamespacesForImplementation>
+    <scg:List x:TypeArguments="x:String">
+      <x:String>System</x:String>
+      <x:String>System.IO</x:String>
+      <x:String>System.Linq</x:String>
+      <x:String>System.Text.RegularExpressions</x:String>
+      <x:String>Disclosure</x:String>
+    </scg:List>
+  </TextExpression.NamespacesForImplementation>
+  <TextExpression.ReferencesForImplementation>
+    <scg:List x:TypeArguments="AssemblyReference">
+      <AssemblyReference>System.Private.CoreLib</AssemblyReference>
+      <AssemblyReference>System.Diagnostics.Process</AssemblyReference>
+      <AssemblyReference>System.ComponentModel.Primitives</AssemblyReference>
+      <AssemblyReference>System.Runtime</AssemblyReference>
+      <AssemblyReference>Verify</AssemblyReference>
+      <AssemblyReference>System.Linq</AssemblyReference>
+      <AssemblyReference>System.Collections</AssemblyReference>
+      <AssemblyReference>System.Text.RegularExpressions</AssemblyReference>
+    </scg:List>
+  </TextExpression.ReferencesForImplementation>
+  <Sequence>
+    <Sequence.Variables>
+      <Variable x:TypeArguments="proc:Process" Name="helper"/>
+    </Sequence.Variables>
+    <Assign DisplayName="로컬 OCR 실행">
+      <Assign.To><OutArgument x:TypeArguments="proc:Process">[helper]</OutArgument></Assign.To>
+      <Assign.Value><InArgument x:TypeArguments="proc:Process">[System.Diagnostics.Process.Start("/usr/bin/swift", "OCR.swift")]</InArgument></Assign.Value>
+    </Assign>
+    <InvokeMethod DisplayName="OCR 종료 대기" MethodName="WaitForExit">
+      <InvokeMethod.TargetObject><InArgument x:TypeArguments="proc:Process">[helper]</InArgument></InvokeMethod.TargetObject>
+    </InvokeMethod>
+    <If DisplayName="OCR 오류 확인" Condition="[helper.ExitCode &lt;&gt; 0]">
+      <If.Then><Throw Exception="[New System.IO.IOException(&quot;OCR 실행 실패&quot;)]"/></If.Then>
+    </If>
+  </Sequence>
+</Activity>

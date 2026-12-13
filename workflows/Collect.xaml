@@ -1,0 +1,135 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<Activity xmlns="http://schemas.microsoft.com/netfx/2009/xaml/activities" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" xmlns:proc="clr-namespace:System.Diagnostics;assembly=System.Diagnostics.Process" xmlns:s="clr-namespace:System;assembly=System.Private.CoreLib" xmlns:scg="clr-namespace:System.Collections.Generic;assembly=System.Private.CoreLib" xmlns:st="clr-namespace:System.Text;assembly=System.Private.CoreLib" xmlns:io="clr-namespace:System.IO;assembly=System.Private.CoreLib" xmlns:rx="clr-namespace:System.Text.RegularExpressions;assembly=System.Text.RegularExpressions" xmlns:local="clr-namespace:Disclosure;assembly=Verify" x:Class="Collect">
+  <TextExpression.NamespacesForImplementation>
+    <scg:List x:TypeArguments="x:String">
+      <x:String>System</x:String>
+      <x:String>System.IO</x:String>
+      <x:String>System.Linq</x:String>
+      <x:String>System.Text.RegularExpressions</x:String>
+      <x:String>Disclosure</x:String>
+    </scg:List>
+  </TextExpression.NamespacesForImplementation>
+  <TextExpression.ReferencesForImplementation>
+    <scg:List x:TypeArguments="AssemblyReference">
+      <AssemblyReference>System.Private.CoreLib</AssemblyReference>
+      <AssemblyReference>System.Diagnostics.Process</AssemblyReference>
+      <AssemblyReference>System.ComponentModel.Primitives</AssemblyReference>
+      <AssemblyReference>System.Runtime</AssemblyReference>
+      <AssemblyReference>Verify</AssemblyReference>
+      <AssemblyReference>System.Linq</AssemblyReference>
+      <AssemblyReference>System.Collections</AssemblyReference>
+      <AssemblyReference>System.Text.RegularExpressions</AssemblyReference>
+    </scg:List>
+  </TextExpression.ReferencesForImplementation>
+  <Sequence DisplayName="공식 자료 수집 및 검증">
+    <Sequence.Variables>
+      <Variable x:TypeArguments="x:Int32" Name="attempt"/>
+      <Variable x:TypeArguments="x:Int32" Name="code" Default="-1"/>
+      <Variable x:TypeArguments="s:String[]" Name="sources"/>
+    </Sequence.Variables>
+    <Assign DisplayName="공식 상품 페이지와 PDF 주소 읽기">
+      <Assign.To><OutArgument x:TypeArguments="s:String[]">[sources]</OutArgument></Assign.To>
+      <Assign.Value><InArgument x:TypeArguments="s:String[]">[File.ReadAllLines("data/sources.txt")]</InArgument></Assign.Value>
+    </Assign>
+    <If Condition='[sources.Length &lt;&gt; 2 OrElse sources.Any(Function(url) Not url.StartsWith("https://m.knbank.co.kr/", StringComparison.OrdinalIgnoreCase))]'>
+      <If.Then><Throw Exception='[New IOException("공식 HTTPS 주소 확인 필요")]'/></If.Then>
+    </If>
+    <While DisplayName="최초 포함 최대 3회" Condition="[code &lt;&gt; 0 AndAlso attempt &lt; 3]">
+      <Sequence>
+        <Assign>
+          <Assign.To><OutArgument x:TypeArguments="x:Int32">[attempt]</OutArgument></Assign.To>
+          <Assign.Value><InArgument x:TypeArguments="x:Int32">[attempt + 1]</InArgument></Assign.Value>
+        </Assign>
+        <WriteLine Text='["수집 시도 " &amp; attempt.ToString() &amp; "/3"]'/>
+        <Sequence DisplayName="시도별 임시 원본 검증 및 게시">
+          <Sequence.Variables>
+            <Variable x:TypeArguments="local:SourceFiles" Name="files" Default="[New SourceFiles()]"/>
+            <Variable x:TypeArguments="x:Int32" Name="sourceIndex"/>
+          </Sequence.Variables>
+          <TryCatch>
+            <TryCatch.Try>
+              <Sequence>
+                <While DisplayName="상품 페이지 검증 후 PDF 요청" Condition="[sourceIndex = 0 OrElse (sourceIndex = 1 AndAlso code = 0)]">
+                  <Sequence>
+                    <Assign DisplayName="HTTPS로 임시 파일 다운로드">
+                      <Assign.To><OutArgument x:TypeArguments="x:Int32">[code]</OutArgument></Assign.To>
+                      <Assign.Value><InArgument x:TypeArguments="x:Int32">[files.DownloadHttps(sources(sourceIndex), sourceIndex = 1)]</InArgument></Assign.Value>
+                    </Assign>
+                    <If Condition="[code = 22]">
+                      <If.Then>
+                        <Sequence>
+                          <WriteLine Text='["HTTP " &amp; files.HttpStatus.ToString()]'/>
+                          <If DisplayName="일시적 HTTP 오류 분류" Condition="[New Integer() {408, 429, 500, 502, 503, 504}.Contains(files.HttpStatus)]">
+                            <If.Then>
+                              <Assign>
+                                <Assign.To><OutArgument x:TypeArguments="x:Int32">[code]</OutArgument></Assign.To>
+                                <Assign.Value><InArgument x:TypeArguments="x:Int32">175</InArgument></Assign.Value>
+                              </Assign>
+                            </If.Then>
+                          </If>
+                        </Sequence>
+                      </If.Then>
+                    </If>
+                    <If Condition="[code = 0]">
+                      <If.Then>
+                        <If Condition="[sourceIndex = 0]">
+                          <If.Then>
+                            <Sequence>
+                              <Sequence.Variables>
+                                <Variable x:TypeArguments="x:String" Name="html" Default="[files.Html]"/>
+                              </Sequence.Variables>
+                              <If DisplayName="상품명과 동일 첨부 링크의 번호·설명서명 확인" Condition='[Not html.Contains("&lt;h2 class=""lead""&gt;경남은행 다시 ON 정기예금&lt;/h2&gt;") OrElse Not Regex.IsMatch(html, "&lt;a\b[^&gt;]*onclick=""javascript:fileDown2\(&apos;210855&apos;,&apos;19&apos;\)""[^&gt;]*&gt;\s*(?:&lt;i\b[^&gt;]*&gt;&lt;/i&gt;)?\s*경남은행 다시 ON 정기예금 상품설명서\s*&lt;/a&gt;")]'>
+                                <If.Then><Throw Exception='[New InvalidDataException("상품 또는 설명서 링크 변경")]'/></If.Then>
+                              </If>
+                            </Sequence>
+                          </If.Then>
+                          <If.Else>
+                            <If DisplayName="승인된 설명서 SHA-256 대조" Condition='[files.Digest &lt;&gt; "30d868f09682cd42bb4b65b81a1f98528d9d909c18381e547d660e8e485d01b4"]'>
+                              <If.Then><Throw Exception='[New InvalidDataException("PDF SHA-256 불일치")]'/></If.Then>
+                            </If>
+                          </If.Else>
+                        </If>
+                      </If.Then>
+                    </If>
+                    <Assign>
+                      <Assign.To><OutArgument x:TypeArguments="x:Int32">[sourceIndex]</OutArgument></Assign.To>
+                      <Assign.Value><InArgument x:TypeArguments="x:Int32">[sourceIndex + 1]</InArgument></Assign.Value>
+                    </Assign>
+                  </Sequence>
+                </While>
+                <If DisplayName="두 검증 통과 시에만 게시" Condition="[code = 0]">
+                  <If.Then>
+                    <Sequence>
+                      <InvokeMethod MethodName="Publish">
+                        <InvokeMethod.TargetObject><InArgument x:TypeArguments="local:SourceFiles">[files]</InArgument></InvokeMethod.TargetObject>
+                      </InvokeMethod>
+                      <WriteLine Text="pdf: OK"/>
+                    </Sequence>
+                  </If.Then>
+                </If>
+              </Sequence>
+            </TryCatch.Try>
+            <TryCatch.Finally>
+              <InvokeMethod MethodName="Dispose">
+                <InvokeMethod.TargetObject><InArgument x:TypeArguments="local:SourceFiles">[files]</InArgument></InvokeMethod.TargetObject>
+              </InvokeMethod>
+            </TryCatch.Finally>
+          </TryCatch>
+        </Sequence>
+        <If DisplayName="일시적 네트워크 또는 HTTP 오류만 재시도" Condition="[code &lt;&gt; 0]">
+          <If.Then>
+            <If Condition="[attempt &lt; 3 AndAlso (code = 6 OrElse code = 7 OrElse code = 18 OrElse code = 28 OrElse code = 52 OrElse code = 55 OrElse code = 56 OrElse code = 175)]">
+              <If.Then>
+                <Sequence>
+                  <WriteLine Text='["일시적 수집 오류 코드 " &amp; code.ToString() &amp; " · " &amp; attempt.ToString() &amp; "초 후 재시도"]'/>
+                  <Delay Duration="[TimeSpan.FromSeconds(attempt)]"/>
+                </Sequence>
+              </If.Then>
+              <If.Else><Throw Exception='[New IOException("수집 실패 · 시도 " &amp; attempt.ToString() &amp; "회 · 코드 " &amp; code.ToString())]'/></If.Else>
+            </If>
+          </If.Then>
+        </If>
+      </Sequence>
+    </While>
+  </Sequence>
+</Activity>

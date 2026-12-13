@@ -1,0 +1,154 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<Activity xmlns="http://schemas.microsoft.com/netfx/2009/xaml/activities" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" xmlns:proc="clr-namespace:System.Diagnostics;assembly=System.Diagnostics.Process" xmlns:s="clr-namespace:System;assembly=System.Private.CoreLib" xmlns:scg="clr-namespace:System.Collections.Generic;assembly=System.Private.CoreLib" xmlns:st="clr-namespace:System.Text;assembly=System.Private.CoreLib" xmlns:io="clr-namespace:System.IO;assembly=System.Private.CoreLib" xmlns:rx="clr-namespace:System.Text.RegularExpressions;assembly=System.Text.RegularExpressions" xmlns:local="clr-namespace:Disclosure;assembly=Verify" x:Class="Review">
+  <x:Members>
+    <x:Property Name="Evidence" Type="InArgument(local:EvidenceTable)"/>
+    <x:Property Name="Reviews" Type="InArgument(local:ReviewTable)"/>
+  </x:Members>
+  <TextExpression.NamespacesForImplementation>
+    <scg:List x:TypeArguments="x:String">
+      <x:String>System</x:String>
+      <x:String>System.IO</x:String>
+      <x:String>System.Linq</x:String>
+      <x:String>System.Text.RegularExpressions</x:String>
+      <x:String>Disclosure</x:String>
+    </scg:List>
+  </TextExpression.NamespacesForImplementation>
+  <TextExpression.ReferencesForImplementation>
+    <scg:List x:TypeArguments="AssemblyReference">
+      <AssemblyReference>System.Private.CoreLib</AssemblyReference>
+      <AssemblyReference>System.Diagnostics.Process</AssemblyReference>
+      <AssemblyReference>System.ComponentModel.Primitives</AssemblyReference>
+      <AssemblyReference>System.Runtime</AssemblyReference>
+      <AssemblyReference>Verify</AssemblyReference>
+      <AssemblyReference>System.Linq</AssemblyReference>
+      <AssemblyReference>System.Collections</AssemblyReference>
+      <AssemblyReference>System.Text.RegularExpressions</AssemblyReference>
+    </scg:List>
+  </TextExpression.ReferencesForImplementation>
+  <Sequence DisplayName="상품설명서 필수 안내 점검">
+    <Sequence.Variables>
+      <Variable x:TypeArguments="s:String[]" Name="checks"/>
+      <Variable x:TypeArguments="x:Int32" Name="i"/>
+      <Variable x:TypeArguments="s:String[]" Name="matches"/>
+      <Variable x:TypeArguments="x:String" Name="statusText"/>
+      <Variable x:TypeArguments="x:String" Name="report"/>
+      <Variable x:TypeArguments="s:String[]" Name="criteria"/>
+    </Sequence.Variables>
+    <Assign DisplayName="PDF 본문 및 OCR 검색 결과 읽기">
+      <Assign.To><OutArgument x:TypeArguments="s:String[]">[checks]</OutArgument></Assign.To>
+      <Assign.Value><InArgument x:TypeArguments="s:String[]">[System.IO.File.ReadAllLines("ocr.csv")]</InArgument></Assign.Value>
+    </Assign>
+    <Assign DisplayName="결과 헤더">
+      <Assign.To><OutArgument x:TypeArguments="x:String">[report]</OutArgument></Assign.To>
+      <Assign.Value><InArgument x:TypeArguments="x:String">["점검항목,PDF쪽,OCR쪽,처리상태" &amp; Environment.NewLine]</InArgument></Assign.Value>
+    </Assign>
+    <Assign DisplayName="실습 기준 표의 헤더와 구분선 제외">
+      <Assign.To><OutArgument x:TypeArguments="s:String[]">[criteria]</OutArgument></Assign.To>
+      <Assign.Value><InArgument x:TypeArguments="s:String[]">[File.ReadAllLines("data/criteria.md").Where(Function(line) line.StartsWith("|")).Skip(2).ToArray()]</InArgument></Assign.Value>
+    </Assign>
+    <While DisplayName="항목별 근거 대조" Condition="[i &lt; checks.Length]">
+      <Sequence>
+        <Assign DisplayName="항목과 근거 페이지 분리">
+          <Assign.To><OutArgument x:TypeArguments="s:String[]">[matches]</OutArgument></Assign.To>
+          <Assign.Value><InArgument x:TypeArguments="s:String[]">[checks(i).Split(","c)]</InArgument></Assign.Value>
+        </Assign>
+        <If DisplayName="본문과 이미지에 같은 쪽 근거가 있는가" Condition='[matches(1) = matches(2) AndAlso matches(1) &lt;&gt; "0"]'>
+          <If.Then>
+            <Assign DisplayName="교차 확인">
+              <Assign.To><OutArgument x:TypeArguments="x:String">[statusText]</OutArgument></Assign.To>
+              <Assign.Value><InArgument x:TypeArguments="x:String">양쪽 확인</InArgument></Assign.Value>
+            </Assign>
+          </If.Then>
+          <If.Else>
+            <Assign DisplayName="미확인 사유 기록 및 담당자 이관">
+              <Assign.To><OutArgument x:TypeArguments="x:String">[statusText]</OutArgument></Assign.To>
+              <Assign.Value><InArgument x:TypeArguments="x:String">[If(matches(1) = "0", If(matches(2) = "0", "근거 미확인", "본문 재검토"), If(matches(2) = "0", "OCR 재검토", "페이지 불일치"))]</InArgument></Assign.Value>
+            </Assign>
+          </If.Else>
+        </If>
+        <WriteLine DisplayName="점검 로그" Text='[If(statusText = "양쪽 확인", "", "업무 검토 · ") &amp; matches(0) &amp; " · " &amp; statusText]'/>
+        <Assign DisplayName="점검표에 추가">
+          <Assign.To><OutArgument x:TypeArguments="x:String">[report]</OutArgument></Assign.To>
+          <Assign.Value><InArgument x:TypeArguments="x:String">[report &amp; checks(i) &amp; "," &amp; statusText &amp; Environment.NewLine]</InArgument></Assign.Value>
+        </Assign>
+        <Sequence DisplayName="항목별 기준 검색 및 생성 대상 결정">
+          <Sequence.Variables>
+            <Variable x:TypeArguments="s:String[]" Name="hits"/>
+            <Variable x:TypeArguments="s:String[]" Name="cells"/>
+            <Variable x:TypeArguments="s:String[]" Name="pair"/>
+            <Variable x:TypeArguments="x:String" Name="rule" Default=""/>
+            <Variable x:TypeArguments="x:String" Name="excerpt"/>
+            <Variable x:TypeArguments="x:Boolean" Name="eligible"/>
+            <Variable x:TypeArguments="local:ReviewRow" Name="entry"/>
+          </Sequence.Variables>
+          <Assign DisplayName="항목명 완전 일치 검색">
+            <Assign.To><OutArgument x:TypeArguments="s:String[]">[hits]</OutArgument></Assign.To>
+            <Assign.Value><InArgument x:TypeArguments="s:String[]">[criteria.Where(Function(line) line.Split("|"c)(1).Trim().Normalize() = matches(0).Normalize()).ToArray()]</InArgument></Assign.Value>
+          </Assign>
+          <If DisplayName="일치 기준이 한 건인가" Condition="[hits.Length = 1]">
+            <If.Then>
+              <Sequence>
+                <Assign DisplayName="표의 항목·질문·출처 열 분리">
+                  <Assign.To><OutArgument x:TypeArguments="s:String[]">[cells]</OutArgument></Assign.To>
+                  <Assign.Value><InArgument x:TypeArguments="s:String[]">[hits(0).Split("|"c).Select(Function(cell) cell.Trim()).ToArray()]</InArgument></Assign.Value>
+                </Assign>
+                <If Condition='[cells.Length = 5 AndAlso cells(4) = "" AndAlso cells(2) &lt;&gt; "" AndAlso cells(3) &lt;&gt; ""]'>
+                  <If.Then>
+                    <Assign DisplayName="실습 질문과 참고 위치 결합">
+                      <Assign.To><OutArgument x:TypeArguments="x:String">[rule]</OutArgument></Assign.To>
+                      <Assign.Value><InArgument x:TypeArguments="x:String">[cells(2) &amp; " · " &amp; cells(3)]</InArgument></Assign.Value>
+                    </Assign>
+                  </If.Then>
+                </If>
+              </Sequence>
+            </If.Then>
+          </If>
+          <Assign DisplayName="검색 근거 조회">
+            <Assign.To><OutArgument x:TypeArguments="s:String[]">[pair]</OutArgument></Assign.To>
+            <Assign.Value><InArgument x:TypeArguments="s:String[]">[evidence.GetExcerpts(matches(0))]</InArgument></Assign.Value>
+          </Assign>
+          <Assign DisplayName="본문 우선, 없으면 OCR 선택">
+            <Assign.To><OutArgument x:TypeArguments="x:String">[excerpt]</OutArgument></Assign.To>
+            <Assign.Value><InArgument x:TypeArguments="x:String">[If(String.IsNullOrWhiteSpace(pair(0)), pair(1), pair(0))]</InArgument></Assign.Value>
+          </Assign>
+          <Assign DisplayName="유효한 단일 기준과 동일 쪽 교차 확인 및 근거 필수">
+            <Assign.To><OutArgument x:TypeArguments="x:Boolean">[eligible]</OutArgument></Assign.To>
+            <Assign.Value><InArgument x:TypeArguments="x:Boolean">[rule &lt;&gt; "" AndAlso statusText = "양쪽 확인" AndAlso Not String.IsNullOrWhiteSpace(excerpt)]</InArgument></Assign.Value>
+          </Assign>
+          <Assign DisplayName="보고서용 항목 구성">
+            <Assign.To><OutArgument x:TypeArguments="local:ReviewRow">[entry]</OutArgument></Assign.To>
+            <Assign.Value><InArgument x:TypeArguments="local:ReviewRow">[New ReviewRow(matches(0), matches(1), matches(2), statusText, If(rule = "", "기준 미확인", rule), excerpt, Not eligible)]</InArgument></Assign.Value>
+          </Assign>
+          <If Condition="[eligible]">
+            <If.Then>
+              <InvokeMethod DisplayName="기기 내 모델 요청 목록에 추가" MethodName="Request">
+                <InvokeMethod.TargetObject><InArgument x:TypeArguments="local:ReviewTable">[reviews]</InArgument></InvokeMethod.TargetObject>
+                <InArgument x:TypeArguments="local:ReviewRow">[entry]</InArgument>
+              </InvokeMethod>
+            </If.Then>
+            <If.Else>
+              <Assign DisplayName="담당자 원문 확인으로 이관">
+                <Assign.To><OutArgument x:TypeArguments="x:String">[entry.Note]</OutArgument></Assign.To>
+                <Assign.Value><InArgument x:TypeArguments="x:String">["생성 생략 · 담당자가 원본 PDF를 확인하세요."]</InArgument></Assign.Value>
+              </Assign>
+            </If.Else>
+          </If>
+          <AddToCollection x:TypeArguments="local:ReviewRow" Collection="[reviews.Rows]" Item="[entry]"/>
+        </Sequence>
+        <Assign DisplayName="다음 항목">
+          <Assign.To>
+            <OutArgument x:TypeArguments="x:Int32">[i]</OutArgument>
+          </Assign.To>
+          <Assign.Value>
+            <InArgument x:TypeArguments="x:Int32">[i + 1]</InArgument>
+          </Assign.Value>
+        </Assign>
+      </Sequence>
+    </While>
+    <InvokeMethod DisplayName="Excel용 CSV 덮어쓰기" TargetType="io:File" MethodName="WriteAllText">
+      <InArgument x:TypeArguments="x:String">report.csv</InArgument>
+      <InArgument x:TypeArguments="x:String">[report]</InArgument>
+      <InArgument x:TypeArguments="st:Encoding">[System.Text.Encoding.UTF8]</InArgument>
+    </InvokeMethod>
+  </Sequence>
+</Activity>

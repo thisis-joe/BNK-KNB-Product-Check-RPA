@@ -43,6 +43,7 @@ class Exceptions(unittest.TestCase):
         with tempfile.TemporaryDirectory() as folder:
             work = Path(folder)
             (work / "data").mkdir()
+            shutil.copytree(ROOT / "workflows", work / "workflows")
             for name in ("Main.xaml", "OCR.swift", "RAG.swift",
                          "data/sources.txt", "data/criteria.md", "data/checklist.csv"):
                 shutil.copy(ROOT / name, work / name)

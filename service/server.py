@@ -30,6 +30,7 @@ def inspect():
     try:
         with tempfile.TemporaryDirectory(prefix="disclosure-") as folder:
             work = Path(folder)
+            shutil.copytree(ROOT / "workflows", work / "workflows")
             for name in ("Main.xaml", "OCR.swift", "RAG.swift",
                          "data/criteria.md", "data/checklist.csv", "data/sources.txt",
                          "preview/build.swift", "preview/template.html"):
