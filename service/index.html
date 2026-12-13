@@ -6,12 +6,15 @@
 <title>BNK경남은행 금융상품 점검 자동화 RPA · 창구 상담 지원</title>
 <link rel="icon" href="data:,">
 <link rel="stylesheet" href="/desk.css">
+<link rel="stylesheet" href="/flow.css">
 <script src="/desk.js" defer></script>
+<script src="/flow.js" defer></script>
 </head>
 <body>
 <a class="skip" href="#main">본문 바로가기</a>
 <svg class="symbols" aria-hidden="true" xmlns="http://www.w3.org/2000/svg">
   <defs>
+    <symbol id="play" viewBox="0 0 24 24"><path d="M6 4v16l13-8Z" fill="currentColor"/></symbol>
     <symbol id="monitor" viewBox="0 0 24 24"><rect x="2" y="4" width="20" height="13" rx="2"/><path d="M8 21h8m-4-4v4M6 8l2 2-2 2m5 0h4"/></symbol>
     <symbol id="refresh" viewBox="0 0 24 24"><path d="M20 10a8 8 0 1 0-1 7m1-13v6h-6"/></symbol>
     <symbol id="mailIcon" viewBox="0 0 24 24"><rect x="2" y="4" width="20" height="16" rx="3"/><path d="m3 6 9 7 9-7"/></symbol>
@@ -224,16 +227,43 @@
 <dialog id="ops" aria-labelledby="opsTitle">
   <div class="dialogHead row">
     <h2 id="opsTitle">RPA 운영 현황</h2>
+    <div class="row inspectControls">
+      <label for="inspectionTarget">점검 대상</label>
+      <select id="inspectionTarget" aria-label="점검 대상" disabled><option value="">전체</option></select>
+      <button class="primary" id="startInspection" disabled><svg aria-hidden="true"><use href="#play"/></svg><span>점검 실행</span></button>
+    </div>
     <button aria-label="닫기" class="close"><svg aria-hidden="true"><use href="#close"/></svg></button>
   </div>
   <div class="tabs row" role="group" aria-label="운영 정보">
     <button id="overview" aria-pressed="true">예금 점검</button>
+    <button id="flow" aria-pressed="false">자동화 흐름</button>
+    <button id="rules" aria-pressed="false">점검 기준</button>
     <button id="runs" aria-pressed="false">실행 이력</button>
     <button id="logs" aria-pressed="false">로그</button>
     <button id="reload" aria-label="새로고침"><svg aria-hidden="true"><use href="#refresh"/></svg><span>새로고침</span></button>
   </div>
+  <p id="startNotice" role="status"></p>
   <p id="warning" role="alert"></p>
   <p id="hint" role="status"></p>
+  <section id="flowPane" aria-label="실행 단계" hidden>
+    <div class="flowBar row">
+      <label for="flowRun">실행 선택</label><select id="flowRun"></select>
+      <span id="syncState" role="status"></span>
+    </div>
+    <div id="flowSummary" hidden>
+      <div><strong id="flowName"></strong><p id="flowTime"></p></div>
+      <div id="elapsed"></div>
+    </div>
+    <p id="flowIssue" role="alert"></p>
+    <div class="flowGrid" hidden>
+      <section class="process">
+        <div class="stageHead row"><h3>실행 단계</h3><button id="followStep" aria-pressed="true">현재 단계 따라가기</button></div>
+        <ol id="steps"></ol>
+      </section>
+      <section id="stepInfo" aria-label="선택한 단계"></section>
+    </div>
+  </section>
+  <section id="rulesPane" aria-label="점검 기준" hidden></section>
   <div id="monitoring">
     <div class="schedule">
       <div><h3>매일 04:00 <small>한국 시각</small></h3><p id="planned"></p></div>

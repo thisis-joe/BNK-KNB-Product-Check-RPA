@@ -1087,12 +1087,20 @@ function overview(data,refresh) {
 async function loadOps(tab,refresh=false) {
   const request = ++opsRequest;
   opsTab = tab;
-  for (const id of ['overview','runs','logs']) active(id,tab===id);
+  for (const id of ['overview','flow','rules','runs','logs']) active(id,tab===id);
   $('monitoring').hidden = tab!=='overview';
+  $('flowPane').hidden = tab!=='flow';
+  $('rulesPane').hidden = tab!=='rules';
   $('logTools').hidden = $('log').hidden = tab!=='logs';
   $('history').hidden = tab!=='runs';
   if (!refresh) text('hint','불러오는 중…');
   try {
+    if (tab==='flow' || tab==='rules') {
+      text('hint','');
+      if (tab==='rules') renderRules();
+      else await updateFlow();
+      return;
+    }
     if (tab==='logs') {
       $('logTools').hidden = legacy;
       const primary = legacy || $('logSource').value==='desk';
@@ -1137,16 +1145,20 @@ async function loadOps(tab,refresh=false) {
 }
 $('opsButton').onclick = () => {
   ops.showModal();
+  monitorFlow();
   $('overview').hidden = $('logTools').hidden = legacy;
   const tab = legacy?'runs':'overview';
   loadOps(tab);
   $(tab).focus();
-  refreshOps = setInterval(()=>loadOps(opsTab,true),5000);
+  refreshOps = setInterval(()=>{if (opsTab!=='flow' && opsTab!=='rules') loadOps(opsTab,true);},5000);
 };
-ops.onclose = () => { clearInterval(refreshOps); ++opsRequest; };
-for (const tab of ['overview','logs','runs']) $(tab).onclick = () => loadOps(tab);
+ops.onclose = () => { stopFlow(); clearInterval(refreshOps); ++opsRequest; };
+for (const tab of ['overview','flow','rules','logs','runs']) $(tab).onclick = () => loadOps(tab);
 $('logSource').onchange = () => loadOps('logs');
-$('reload').onclick = () => loadOps(opsTab);
+$('reload').onclick = () => {
+  if (targetList.disabled && !legacy) loadTargets();
+  loadOps(opsTab);
+};
 $('opsQuery').oninput = renderQueue;
 for (const button of $('totals').children) button.onclick = () => {
   scope = button.dataset.scope;
@@ -1164,7 +1176,7 @@ function display(s) {
     (desk ? '직전 성공 결과를 표시합니다. ' : '') + '다시 점검하거나 RPA 담당자에게 문의하세요.' : '');
   text('warning', s.historyWarning);
   const stage = s.message.includes('UiPath') ? '공식 자료를 수집하고 있습니다.' : s.message;
-  if (ops.open && (s.running || prev?.running || prev?.inspection !== s.inspection)) loadOps(opsTab, true);
+  if (ops.open && opsTab!=='flow' && opsTab!=='rules' && (s.running || prev?.running || prev?.inspection !== s.inspection)) loadOps(opsTab, true);
   if (!desk) {
     label('run', s.running ? '점검 중…' : s.failed ? '다시 점검' : '점검 실행');
     text('progress', s.running ? stage : s.busy ? '다른 상품 점검 중' : '');

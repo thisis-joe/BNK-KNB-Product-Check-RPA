@@ -1,0 +1,107 @@
+/* The target picker is independent from the teller's search. */
+#ops :is(.inspectControls,.flowBar) select{
+  min-width:0;border:1px solid var(--border);border-radius:8px;background:white;color:var(--ink);
+  padding:7px 10px;font:inherit;font-size:14px;min-height:40px;text-overflow:ellipsis
+}
+.inspectControls{margin-left:auto;min-width:0}
+.inspectControls label,.flowBar label{flex:none;color:var(--sub);font-weight:600;font-size:var(--small)}
+#inspectionTarget{width:clamp(180px,24vw,300px)}
+#startInspection{flex:none;min-height:40px;padding:7px 16px}
+#startInspection:disabled{opacity:1;background:var(--sub);border-color:var(--sub);color:white}
+#startInspection svg{width:16px;height:16px}
+#startNotice,#flowIssue,.stageAction{font-size:var(--small);background:var(--pale);color:var(--deep);padding:10px 12px;border-radius:8px;margin-top:10px}
+#flowPane,#rulesPane{overflow:auto;min-height:0;overscroll-behavior:contain;padding:0 3px 6px}
+.flowBar{padding:15px 0}
+#flowRun{max-width:60%}
+#syncState{margin-left:auto;font-size:var(--small);color:var(--sub)}
+#flowPane[data-live=true] #syncState{color:var(--match);font-weight:600}
+#flowPane[data-live=true] #syncState::before{content:"";display:inline-block;width:7px;height:7px;border-radius:50%;background:currentColor;margin-right:6px;vertical-align:2px}
+#flowSummary{display:flex;align-items:center;justify-content:space-between;gap:12px;border-radius:12px;padding:14px 18px;background:var(--bg)}
+#flowName{font-size:17px}
+#flowTime,.activityName{font-size:var(--small);margin-top:2px}
+#elapsed{font-size:22px;line-height:1.2;font-weight:700;flex:none}
+#flowPane,#totals,.caseRow{font-variant-numeric:tabular-nums}
+.flowGrid{display:grid;grid-template-columns:minmax(0,1.08fr) minmax(0,1fr);gap:24px;margin-top:18px;align-items:start}
+.stageHead{justify-content:space-between;gap:8px}
+#followStep{font-size:12px;min-height:32px;padding:3px 10px;color:var(--sub)}
+#followStep[aria-pressed=true]{color:var(--match);border-color:#ccdcef;background:#f3f8ff}
+#steps{padding:4px 4px 4px 3px;margin:7px 0 0;list-style:none;overflow:auto;max-height:clamp(200px,calc(92dvh - 380px),480px)}
+#steps li{position:relative}
+#steps li+li{margin-top:10px}
+#steps li+li::before{content:"";height:10px;width:2px;background:var(--line);position:absolute;left:26px;bottom:100%}
+#steps button{display:grid;grid-template-columns:28px minmax(0,1fr) auto 78px;gap:9px;text-align:left;padding:10px 12px;min-height:51px;width:100%;border-color:var(--line);font-size:14px}
+#steps b{border-radius:50%;display:grid;place-items:center;width:28px;height:28px;background:var(--bg);color:var(--sub);font-size:12px}
+#steps button[aria-pressed=true]{border-color:var(--brand);background:var(--pale);color:var(--deep)}
+#steps button[data-state=running][aria-pressed=true]{background:#f2f7ff;color:var(--ink);border-color:var(--match)}
+#steps button[data-state=running] b{background:var(--match);color:white}
+#steps button[data-state=done] b{background:#e4f6ef;color:var(--green)}
+.stepTime{text-align:right;font-weight:500;font-size:var(--small);color:var(--sub)}
+.stepState{padding:3px 8px;border-radius:6px;background:var(--bg);color:var(--sub);font-size:12px;white-space:nowrap;font-weight:650}
+[data-state=done] .stepState{background:#e4f6ef;color:var(--green)}
+[data-state=running] .stepState{background:#e0edff;color:var(--match)}
+:is([data-state=failed],[data-state=interrupted],[data-state=blocked]) .stepState{background:#ffe7e3;color:var(--error)}
+@media(prefers-reduced-motion:no-preference){
+  #steps button[data-state=running] b{animation:flowPulse 1.8s ease-out infinite}
+  @keyframes flowPulse{from{box-shadow:0 0 0 0 #155bc04d}to{box-shadow:0 0 0 7px #155bc000}}
+}
+#stepInfo{border-radius:12px;border:1px solid var(--line);padding:18px;overflow-wrap:anywhere}
+#stepInfo dl{margin:16px 0 0;gap:8px 14px;grid-template-columns:72px minmax(0,1fr);font-size:14px;padding:13px 0}
+#stepInfo dd:nth-child(-n+6){font-weight:600}
+.stageResult{background:var(--bg);margin-top:14px;border-radius:9px;padding:12px 14px;font-size:14px}
+.stageResult .row{justify-content:space-between}
+.stageResult progress{display:block;height:10px;width:100%;margin:7px 0;accent-color:var(--match)}
+.stageResult p{font-size:var(--small)}
+.stepEvents summary{padding:12px 0 0}
+.stepEvents p{margin-top:4px;font-variant-numeric:tabular-nums}
+#rulesPane{padding-top:18px}
+.ruleIntro{padding:15px 18px;background:var(--bg);border-radius:12px;margin-bottom:14px}
+.ruleIntro p{font-size:14px;margin-top:4px}
+.rule{border-bottom:1px solid var(--line)}
+.rule summary{display:grid;align-items:center;gap:14px;grid-template-columns:145px minmax(0,1fr) 20px;color:var(--ink);padding:15px 8px}
+.rule summary span{font-weight:400;color:var(--sub)}
+.rule summary:after{margin-left:0}
+.rule[open] summary strong{color:var(--deep)}
+.rule dl{border:0;padding:0 10px 18px;grid-template-columns:115px minmax(0,1fr)}
+.rule dl dd{white-space:pre-line}
+.ruleExample{color:var(--match)}
+#rulesPane>p{margin-top:12px;font-size:var(--small)}
+@media(max-width:830px){
+  #ops .dialogHead{gap:7px}
+  #ops .tabs{gap:16px}
+  #inspectionTarget{width:min(32vw,245px)}
+  #ops .inspectControls label{display:none}
+  .flowGrid{grid-template-columns:minmax(0,1fr);gap:14px}
+  #steps{max-height:255px}
+  #steps li+li{margin-top:6px}
+  #steps button{padding:7px 12px}
+  #steps li+li::before{height:6px}
+  #flowRun{max-width:55%}
+}
+@media(max-width:640px){
+  #ops .dialogHead{flex-wrap:wrap;padding-block:8px}
+  #ops .dialogHead h2{font-size:19px}
+  .inspectControls{width:100%;order:1}
+  #inspectionTarget{flex:1}
+  #startInspection{padding:8px 12px;min-height:42px}
+  #ops .tabs{gap:5px;justify-content:space-between}
+  #ops .tabs button{font-size:clamp(12px,2.8vw,14px);padding-inline:1px;letter-spacing:-.04em}
+  #ops #reload{margin-left:0;min-width:27px}
+  .flowBar{flex-wrap:wrap;padding-block:12px;gap:6px}
+  #flowRun{order:1;width:100%;max-width:100%}
+  #flowSummary{padding:10px 12px;flex-wrap:wrap;gap:5px}
+  #flowTime,#syncState,#stepInfo dl,.rule dl,.ruleIntro p{font-size:13px}
+  #flowName,#elapsed{font-size:15px}
+  .flowGrid{margin-top:10px}
+  #steps button{grid-template-columns:24px minmax(0,1fr) auto 58px;padding:6px;gap:5px;font-size:13px;min-height:45px}
+  #steps b{width:24px;height:24px}
+  #steps li+li::before{left:18px}
+  #steps .stepState{padding:3px 5px}
+  #steps .stepTime{font-size:12px}
+  #stepInfo,.ruleIntro{padding:12px}
+  .rule summary{grid-template-columns:minmax(0,1fr) 16px;gap:3px;padding:12px 3px}
+  .rule summary span{grid-column:1;font-size:13px}
+  .rule summary:after{grid-column:2;grid-row:1}
+  .rule dl{grid-template-columns:1fr;gap:4px;padding:0 3px 12px}
+  .rule dt{margin-top:5px;font-weight:650}
+}
+@media(max-height:520px){#ops[open]{overflow:auto}#ops :is(#flowPane,#rulesPane,#monitoring,#history,#log){flex:none}}
