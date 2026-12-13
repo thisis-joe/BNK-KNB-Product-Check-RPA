@@ -124,8 +124,8 @@
           <summary>원문 대조</summary>
           <section id="audit" hidden aria-label="상품번호별 금리와 특약 대조">
             <div class="row auditHead">
-              <label for="version">공시 상품번호</label>
-              <select id="version"></select>
+              <label for="version">비교할 공시</label>
+              <select id="version" aria-describedby="difference"></select>
               <span id="difference"></span>
             </div>
             <div class="auditData">
@@ -142,19 +142,19 @@
           </section>
           <div class="documents">
             <section class="document">
-              <h3 id="source"></h3>
+              <h3 id="source"><a id="homeLink" target="_blank" rel="noopener noreferrer" hidden>홈페이지 ↗</a><span id="sourceTitle"></span></h3>
               <div id="captures" hidden>
                 <div class="row tools">
                   <select id="section" aria-label="홈페이지 구역">
                     <option value="top">상품 상단</option><option value="rates">금리표</option>
                     <option value="info">상품안내</option><option value="history">개정 이력</option>
-                    <option value="links">첨부 목록</option><option value="full">전체 화면</option>
+                    <option value="full">전체 화면</option>
                   </select>
                   <button id="smaller" aria-label="홈페이지 축소">−</button><span id="magnification"></span>
                   <button id="larger" aria-label="홈페이지 확대">+</button>
                 </div>
                 <div id="webPaper" tabindex="0" role="region" aria-label="홈페이지 캡처">
-                  <img id="snapshot" alt="홈페이지 캡처">
+                  <a id="snapshotLink" target="_blank" rel="noopener noreferrer" tabindex="-1"><img id="snapshot" alt="홈페이지 캡처"></a>
                 </div>
                 <p id="noCapture" role="status" hidden>이 구역의 캡처를 불러오지 못했습니다.</p>
               </div>
@@ -171,14 +171,16 @@
                   <option value="description">상품설명서</option><option value="terms">특약</option>
                 </select>
                 <h3 id="edition"></h3>
+                <a id="download" hidden download></a>
               </div>
               <div class="row tools">
                 <button id="prev" aria-label="이전 쪽">‹</button><span id="page"></span><button id="next" aria-label="다음 쪽">›</button>
                 <button id="minus" aria-label="축소">−</button><span id="scale"></span><button id="plus" aria-label="확대">+</button>
                 <button id="locate">근거 위치</button>
+                <span id="anchorNote" role="status"></span>
               </div>
               <div id="paper" tabindex="0" role="region" aria-label="상품설명서 원문">
-                <div id="sheet"><img id="image" alt="상품설명서"><div id="mark" hidden></div></div>
+                <div id="sheet"><img id="image" alt="상품설명서"><div id="mark" hidden><span>PDF</span></div></div>
               </div>
               <p id="unavailable" role="status" hidden>첨부 원문을 불러오지 못했습니다.</p>
             </section>

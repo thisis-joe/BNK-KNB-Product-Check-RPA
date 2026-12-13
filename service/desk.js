@@ -191,9 +191,57 @@ function alertUser(value) {
 let page = 1, zoom = 100, webZoom = 100;
 let version = null, attachment = null;
 
+let anchor = null;
+
+// Match the currently displayed PDF only. Related clauses do not prove a numerical rate.
+function findAnchor(doc, type) {
+  const name = selected.name;
+  if (type === 'description' && !attachment && selected.page && selected.y >= 0 && selected.y <= 1)
+    return {page:selected.page, y:selected.y};
+  if (!doc?.locations || version?.unverified?.includes(type)) return null;
+  const rules = [
+    [/최소|최저/, ['최저가입금액','가입금액','계약금액']],
+    [/최대/, ['최고한도','가입금액','계약금액']],
+    [/가입기간/, ['가입기간','계약기간']],
+    [/가입금액/, ['가입금액','계약금액']],
+    [/가입대상/, ['가입대상']],
+    [/우대/, ['거래감사특별금리','우대이율','우대금리']],
+    [/최고/, ['최고이율','최고금리']],
+    [/약정|기본/, ['기본이율','기본금리','이율적용','적용이율','적용금리']],
+    [/이자 지급/, ['이자지급방법','이자지급방식']],
+    [/중도해지/, ['중도해지이율']],
+    [/만기 후/, ['만기후이율']],
+    [/예금자보호/, ['예금자보호법']],
+    [/민원/, ['고객센터']]
+  ];
+  const words = rules.find(([pattern]) => pattern.test(name))?.[1] || [];
+  const hit = words.map(w => doc.locations[w]).find(Boolean);
+  if (hit) return hit;
+  if (type === 'terms' && /최고/.test(name) && doc.locations['이율에더하여'])
+    return {...doc.locations['이율에더하여'], related:true};
+  return null;
+}
+
+function documentTools(doc, type) {
+  anchor = findAnchor(doc, type);
+  $('locate').disabled = !anchor;
+  text('anchorNote', !anchor ? '위치 미확인' : anchor.related ? '관련 조항 · 최고금리 수치 없음' :
+    type === 'terms' ? '관련 조항 · '+anchor.page+'쪽' : '');
+  $('mark').title = 'PDF 본문에서 찾은 위치' + (anchor?.word ? ' · '+anchor.word : '');
+  const download = $('download');
+  download.hidden = !doc?.download;
+  download.removeAttribute('href');
+  if (doc?.download) {
+    const title = type === 'terms' ? '특약' : '상품설명서';
+    download.href = doc.download;
+    download.download = desk.product + ' ' + title + '.pdf';
+    download.textContent = title + ' 다운로드';
+  }
+}
+
 function position() {
   if (!selected) return;
-  const y = !attachment && page === selected.page ? selected.y : -1;
+  const y = page === anchor?.page ? anchor.y : -1;
   $('mark').hidden = !(y >= 0 && y <= 1);
   $('mark').style.top = y * 100 + '%';
   const paper = $('paper');
@@ -210,7 +258,7 @@ function showPage(n) {
   if (!available) {
     $('image').removeAttribute('src');
     delete $('image').dataset.page;
-    text('unavailable','확인된 첨부 원문이 없습니다. 홈페이지의 첨부 목록을 확인하세요.');
+    text('unavailable','저장된 문서가 없습니다. 홈페이지에서 원문을 확인하세요.');
     return;
   }
   text('unavailable','첨부 원문을 불러오지 못했습니다.');
@@ -218,7 +266,6 @@ function showPage(n) {
   $('next').disabled = n >= pages.length;
   $('minus').disabled = zoom <= 100;
   $('plus').disabled = zoom >= 250;
-  $('locate').disabled = !!attachment || !selected.page || !(selected.y >= 0);
   text('page', n + ' / ' + pages.length);
   text('scale', zoom + '%');
   $('sheet').style.width = zoom + '%';
@@ -240,7 +287,7 @@ $('prev').onclick = () => showPage(page-1);
 $('next').onclick = () => showPage(page+1);
 $('minus').onclick = () => { zoom -= 25; showPage(page); };
 $('plus').onclick = () => { zoom += 25; showPage(page); };
-$('locate').onclick = () => showPage(selected.page);
+$('locate').onclick = () => { if (anchor) showPage(anchor.page); };
 
 const format = value => /^[0-9]+원$/.test(value) ? Number(value.slice(0,-1)).toLocaleString('ko-KR') + '원' : value;
 function rateReason(item) {
@@ -277,7 +324,7 @@ function showCapture() {
   const src = desk.audit.images[version.shots[section.value]];
   $('noCapture').hidden = !!src;
   $('webPaper').hidden = !src;
-  $('snapshot').alt = version.id + ' ' + section.selectedOptions[0].text + ' 캡처';
+  $('snapshot').alt = version.id + ' ' + (section.selectedOptions[0]?.text || '') + ' 캡처';
   if (src) $('snapshot').src = src;
   zoomCapture(100);
   $('webPaper').scrollTo(0,0);
@@ -291,22 +338,32 @@ function showDocument() {
   const type = $('documentType').value;
   const serial = version.files[type];
   if (!serial) {
+    documentTools(null, type);
     text('edition','첨부 미확인');
     attachment = null;
     showPage(0);
     return;
   }
-  // Only the inspected PDF has validated page coordinates.
   attachment = serial === desk.audit.products[0].files.description ? null : serial;
+  documentTools(desk.audit.documents[serial], type);
   const terms = type === 'terms';
   const stamp = terms ? version.fields.revision : version.fields.edition;
   const source = version.unverified?.includes(type) ? '표제 미확인 · 비교 제외' :
     (terms ? '제·개정 ' : '작성 ') + (stamp || '미확인');
   text('edition', source + (desk.batch ? '' : ' · ' + serial));
   zoom = 100;
-  showPage(attachment ? 1 : selected.page || 1);
+  showPage(anchor?.page || 1);
 }
 $('documentType').onchange = showDocument;
+function productURL(row) {
+  try {
+    const url = new URL(row.url);
+    if (url.origin === 'https://m.knbank.co.kr' && url.pathname === '/ib20/mnu/MBWSFM020101000' &&
+        url.searchParams.get('fnc_prd_no') === row.id) return url.href;
+  } catch { /* No public URL in older captures. */ }
+  return null;
+}
+
 function showVersion() {
   const audit = desk.audit;
   version = audit.products[$('version').selectedIndex];
@@ -314,13 +371,16 @@ function showVersion() {
   const documents = $('documentType');
   for (const option of documents.options) option.disabled = !version.files[option.value];
   if (!version.files[documents.value]) documents.value = version.files.description ? 'description' : version.files.terms ? 'terms' : 'description';
-  const differences = version.differences;
-  const changed = audit.products.filter(row => row.differences?.length).length;
   for (const option of $('section').options) option.disabled = !version.shots[option.value];
-  if ($('section').selectedOptions[0]?.disabled) $('section').value = 'top';
-  text('difference', differences ? (differences.length ? '점검 대상과 다른 표시값 · '+differences.join(', ') :
-    '비교용 공시 · 상담 문구는 점검 대상 기준') : '동일 상품명 공시 '+audit.products.length+'건 · 표시값이 다른 공시 '+changed+'건 · 상담 문구는 점검 대상 기준');
-  if (audit.products.length===1) text('difference','공시 1건 · '+version.title);
+  if ($('section').selectedOptions[0]?.disabled) {
+    $('section').value = Array.from($('section').options).find(o => !o.disabled)?.value || 'top';
+  }
+  const multiple = audit.products.length > 1;
+  $('version').hidden = !multiple;
+  $('version').labels[0].hidden = !multiple;
+  const change = version.differences?.length ? '표시값 차이 · '+version.differences.join(', ')+' / ' : '';
+  text('difference', !multiple ? '공시 상품번호 '+version.id :
+    change+'같은 이름의 상품 '+audit.products.length+'건입니다. 번호를 바꾸면 아래 표와 원문만 바뀝니다. 상담 문구는 점검 대상 기준입니다.');
   text('dates', '홈페이지 제·개정 '+(f.webRevision || '미확인')+' · 설명서 작성 '+(f.edition || '미확인'));
   text('effective', '특약 제·개정 '+(f.revision || '미확인')+' · 시행 '+(f.effective || '미확인')+' · 기존 가입자 '+(f.existing || '미확인'));
   text('auditWarnings', [...audit.errors,...version.warnings].join('\n'));
@@ -334,7 +394,18 @@ function showVersion() {
     for (const value of [check.label, check.web, check.pdf, rider, check.status])
       row.insertCell().textContent = value || '미확인';
   }
-  text('source', '홈페이지 캡처 · 금리표 조회 '+(f.lookup || '미확인'));
+  const url = productURL(version);
+  for (const link of [$('homeLink'), $('snapshotLink')]) {
+    if (url) {
+      link.href = url;
+      link.title = '경남은행 상품 페이지 열기 · '+version.id+' (새 창)';
+    } else {
+      link.removeAttribute('href');
+      link.removeAttribute('title');
+    }
+  }
+  $('homeLink').hidden = !url;
+  text('sourceTitle', (url ? ' ' : '홈페이지 ')+'캡처 · 금리표 조회 '+(f.lookup || '미확인'));
   text('note', '상품번호 '+version.id+' · 기본이율 기준 '+(f.basis || '미확인')+' · 개인별 적용금리는 확정할 수 없습니다.');
   showCapture();
   showDocument();
@@ -355,7 +426,13 @@ function showSources(item, condition) {
     showVersion();
     return;
   }
-  text('source', condition ? '홈페이지 발췌 · ' + desk.date + ' 조회' : '본문과 이미지 인식 결과');
+  $('homeLink').hidden = true;
+  $('homeLink').removeAttribute('href');
+  $('snapshotLink').removeAttribute('href');
+  const audit = desk.audit;
+  const doc = audit?.documents[audit.products[0].files.description];
+  documentTools(doc, 'description');
+  text('sourceTitle', condition ? '홈페이지 발췌 · ' + desk.date + ' 조회' : '본문과 이미지 인식 결과');
   text('edition', '상품설명서 · ' + desk.edition + ' 작성');
   text('note', item.note);
   if (condition) {
@@ -402,7 +479,7 @@ function showSources(item, condition) {
     }
   }
   zoom = 100;
-  showPage(item.page || 1);
+  showPage(anchor?.page || item.page || 1);
 }
 
 function renderPhrase(script) {

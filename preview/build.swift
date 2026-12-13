@@ -66,6 +66,17 @@ func rateEvidence() throws -> [String:Any]? {
     guard try hash("data/home.html") == rows[0]["htmlHash"] as? String,
           try hash("data/product.pdf") == docs[ids["description"]!]?["sha256"] as? String
         else { throw CocoaError(.fileReadCorruptFile) }
+    var originals = [String:String]()
+    for (serial, meta) in docs {
+        guard serial.range(of: "^[0-9]{1,30}$", options: .regularExpression) != nil else {
+            throw CocoaError(.fileReadCorruptFile)
+        }
+        let data = try Data(contentsOf: folder.appendingPathComponent(serial + ".pdf"))
+        let digest = SHA256.hash(data:data).map { String(format:"%02x",$0) }.joined()
+        guard digest == meta["sha256"] as? String else { throw CocoaError(.fileReadCorruptFile) }
+        originals[serial] = data.base64EncodedString()
+    }
+    audit["originals"] = originals
     var images = [String:String]()
     for url in try FileManager.default.contentsOfDirectory(at:folder,includingPropertiesForKeys:nil) {
         guard ["png","jpg"].contains(url.pathExtension) else { continue }
@@ -84,7 +95,10 @@ try read("preview/template.html").replacingOccurrences(of: "/*DATA*/", with: dat
 
 // Share the same PDF rendering and anchor positions with the local consultation view.
 if CommandLine.arguments.contains("--desk") {
+    // The service streams originals from its archive instead of serializing them into /api/desk.
+    var deskAudit = audit as? [String:Any]
+    deskAudit?.removeValue(forKey:"originals")
     let positions = (checks + items).map { ["name": $0["name"]!, "y": $0["y"]!] }
-    try JSONSerialization.data(withJSONObject: ["pages": pages, "positions": positions, "audit":audit])
+    try JSONSerialization.data(withJSONObject: ["pages": pages, "positions": positions, "audit":deskAudit as Any])
         .write(to: URL(fileURLWithPath: "viewer.json"), options: .atomic)
 }
