@@ -20,6 +20,8 @@ void Check(int index, string web, string pdf, string state)
         throw new Exception($"비교 실패 {row["name"]} {row["web"]} / {row["pdf"]} {row["state"]}");
 }
 var expected = File.ReadAllLines("tests/expected.csv");
+var expectedEvidence = System.Text.Json.JsonSerializer.Deserialize<Dictionary<string, string[]>>(
+    File.ReadAllText("tests/expected-evidence.json"))!;
 var expectedConditions = File.ReadAllText("tests/expected-conditions.csv");
 void CheckOutputFormat()
 {
@@ -51,6 +53,7 @@ try
             throw new Exception("기준 결과와 다릅니다. PDF 버전 및 OCR을 확인하세요.");
         var review = File.ReadAllText("review.md");
         CheckOutputFormat();
+        EvidenceSearch.CheckExcerpts(expectedEvidence);
         Check(0,"12개월","12개월","일치");
         Check(1,"1000000원","1000000원","일치");
         Check(2,"5000000000원","5000000000원","일치");
@@ -117,6 +120,7 @@ try
         File.ReadAllText("review.md").Split("생성 생략").Length != 5)
         throw new Exception("누락 페이지 처리 실패");
     Console.WriteLine("PASS 최고금리 단독 누락, 3쪽 제외 시 두 항목 근거 미확인 및 생성 생략");
+    EvidenceSearch.CheckBoundaries(workflow);
 }
 finally
 {
