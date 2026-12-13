@@ -42,7 +42,7 @@ open preview.html
 [실행기](tests/Program.cs)가 UiPath.Workflow 6.0.3 공개 런타임으로 [Main.xaml](Main.xaml)을 로드하고 실행한다. UiPath Studio에서 project.json을 열어 직접 실행하는 경로는 검증하지 않았다.
 
 1. XAML에서 [fetch.sh](fetch.sh)를 호출해 [공식 URL 두 곳](data/sources.txt)에서 HTML과 PDF를 받는다. 상품명, 첨부번호, PDF SHA-256을 검증한다. 실패 시 개정 여부를 확인한다. 완료 로그가 없으면 이전 결과가 남아 있을 수 있다.
-2. [OCR.swift](OCR.swift)가 PDFKit 본문과 Vision 한국어 OCR을 각각 검색한다. 신뢰도 0.6 미만은 제외한다. [검색어](data/checklist.csv)가 모두 있는 한 쪽 내 최단 구간(최대 24줄)을 찾는다. 표 읽기 순서나 인식 오류로 검색이 실패할 수 있다.
+2. [OCR.swift](OCR.swift)가 페이지별 PDFKit 본문과 신뢰도 0.6 이상인 Vision 한국어 OCR 결과를 `data/pages.json`에 저장한다. [Main.xaml](Main.xaml)이 [체크리스트](data/checklist.csv)를 검증하고 두 채널을 독립적으로 검색한다. 한 쪽 안에서 검색어를 모두 포함하는 최대 24줄 구간 중 공백을 제외한 문자 수가 가장 적은 구간을 고른다. 동률이면 먼저 나온 구간을 택한다. 추가 조건 `%`는 첫 검색어 뒤에 숫자와 붙은 경우만 인정한다. [보조 코드](tests/EvidenceTable.cs)는 연속 줄 구간 생성과 텍스트 정규화, `ocr.csv`와 `evidence.json` 입출력을 담당한다. 표 읽기 순서나 인식 오류로 검색이 실패할 수 있다.
 3. [Main.xaml](Main.xaml)의 거래 조건 비교 시퀀스가 HTML 상품 영역과 OCR.swift가 저장한 PDFKit 1쪽 원문(`data/first-page.txt`)에서 값을 추출해 금액을 원으로 환산하고 금리를 십진수로 비교한다. 기간과 금액이 다르면 불일치, 값이 없거나 금리 적용기간이 다르면 미확인이다. 금리 표시값은 별도 분류한다. [실행기 보조 코드](tests/ComparisonTable.cs)는 숫자 파싱과 행 보관, CSV·JSON 저장을 담당한다. HTML이나 표 구조가 바뀌면 XAML 추출식을 재검토한다.
 4. XAML이 항목별로 쪽 번호를 대조하고 상태를 분기해 report.csv를 쓴다. 0은 검색 실패다. [RAG.swift](RAG.swift)는 [독립 실습 기준](data/criteria.md)에서 항목명으로 질문과 출처를 찾아 본문 근거와 결합한다. 두 채널이 같은 쪽을 찾고 기준이 하나일 때만 기기 내 Foundation Models에 질문 초안을 요청한다. 외부 모델 호출은 없다. 초안은 판정에 사용하지 않는다.
 5. 미리보기에서 **검토 필요**를 선택해 홈페이지 발췌와 PDF 원문을 대조한다. 노란 띠는 검색어 위치다. 필수 안내 행을 선택하면 실습 질문과 본문·OCR 근거가 보인다. 같은 쪽 검출은 모든 세부 조건 충족이나 법적 적합성을 보장하지 않는다.

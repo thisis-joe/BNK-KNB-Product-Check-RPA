@@ -88,6 +88,93 @@
         <If DisplayName="OCR 오류 확인" Condition="[helper.ExitCode &lt;&gt; 0]">
           <If.Then><Throw Exception="[New System.IO.IOException(&quot;OCR 실행 실패&quot;)]"/></If.Then>
         </If>
+        <Sequence DisplayName="체크리스트 항목별 PDF 본문과 Vision 근거 검색">
+          <Sequence.Variables>
+            <Variable x:TypeArguments="s:String[]" Name="checklist"/>
+            <Variable x:TypeArguments="local:ExtractedPage[]" Name="pages"/>
+            <Variable x:TypeArguments="local:EvidenceTable" Name="evidence"/>
+          </Sequence.Variables>
+          <Assign DisplayName="빈 줄을 제외한 검색 목록 읽기">
+            <Assign.To><OutArgument x:TypeArguments="s:String[]">[checklist]</OutArgument></Assign.To>
+            <Assign.Value><InArgument x:TypeArguments="s:String[]">[File.ReadAllLines("data/checklist.csv").Where(Function(line) line.Length > 0).ToArray()]</InArgument></Assign.Value>
+          </Assign>
+          <If Condition='[checklist.Length &lt; 2 OrElse checklist(0) &lt;&gt; "항목,검색조건"]'>
+            <If.Then><Throw Exception='[New InvalidDataException("체크리스트 헤더 또는 항목 누락")]'/></If.Then>
+          </If>
+          <Assign DisplayName="페이지별 추출 결과 읽기">
+            <Assign.To><OutArgument x:TypeArguments="local:ExtractedPage[]">[pages]</OutArgument></Assign.To>
+            <Assign.Value><InArgument x:TypeArguments="local:ExtractedPage[]">[ExtractedPage.Load()]</InArgument></Assign.Value>
+          </Assign>
+          <Assign>
+            <Assign.To><OutArgument x:TypeArguments="local:EvidenceTable">[evidence]</OutArgument></Assign.To>
+            <Assign.Value><InArgument x:TypeArguments="local:EvidenceTable">[New EvidenceTable()]</InArgument></Assign.Value>
+          </Assign>
+          <ForEach x:TypeArguments="x:String" Values="[checklist.Skip(1)]" DisplayName="체크리스트 순서대로 검색">
+            <ActivityAction x:TypeArguments="x:String">
+              <ActivityAction.Argument><DelegateInArgument x:TypeArguments="x:String" Name="row"/></ActivityAction.Argument>
+              <Sequence>
+                <Sequence.Variables>
+                  <Variable x:TypeArguments="s:String[]" Name="fields"/>
+                  <Variable x:TypeArguments="s:String[]" Name="terms"/>
+                  <Variable x:TypeArguments="local:LineWindow" Name="best"/>
+                  <Variable x:TypeArguments="local:LineWindow" Name="nativeHit"/>
+                </Sequence.Variables>
+                <Assign>
+                  <Assign.To><OutArgument x:TypeArguments="s:String[]">[fields]</OutArgument></Assign.To>
+                  <Assign.Value><InArgument x:TypeArguments="s:String[]">[row.Split(","c)]</InArgument></Assign.Value>
+                </Assign>
+                <If DisplayName="두 열, 문자로 시작하는 고유 항목명 확인" Condition='[fields.Length &lt;&gt; 2 OrElse fields(0) = "" OrElse Not Char.IsLetter(fields(0), 0) OrElse evidence.Contains(fields(0))]'>
+                  <If.Then><Throw Exception='[New InvalidDataException("체크리스트 형식 오류 또는 항목 중복")]'/></If.Then>
+                </If>
+                <Assign DisplayName="검색어 분리 및 공백 제거">
+                  <Assign.To><OutArgument x:TypeArguments="s:String[]">[terms]</OutArgument></Assign.To>
+                  <Assign.Value><InArgument x:TypeArguments="s:String[]">[fields(1).Split("|"c).Select(Function(t) ExtractedPage.Compact(t)).ToArray()]</InArgument></Assign.Value>
+                </Assign>
+                <If Condition='[terms.Contains("")]'>
+                  <If.Then><Throw Exception='[New InvalidDataException("체크리스트 검색어 누락")]'/></If.Then>
+                </If>
+                <ForEach x:TypeArguments="x:Boolean" Values="[New Boolean() {False, True}]" DisplayName="본문 다음 Vision을 독립 검색">
+                  <ActivityAction x:TypeArguments="x:Boolean">
+                    <ActivityAction.Argument><DelegateInArgument x:TypeArguments="x:Boolean" Name="isScan"/></ActivityAction.Argument>
+                    <Sequence>
+                      <!-- 같은 길이는 페이지와 시작 줄 순서 유지. %는 첫 검색어 뒤 숫자에 붙은 경우만 인정한다. -->
+                      <Assign DisplayName="쪽마다 최대 24줄에서 모든 조건을 만족하는 공백 제외 최단 구간 선택">
+                        <Assign.To><OutArgument x:TypeArguments="local:LineWindow">[best]</OutArgument></Assign.To>
+                        <Assign.Value>
+                          <InArgument x:TypeArguments="local:LineWindow">[pages.SelectMany(Function(p) p.Windows(If(isScan, p.Ocr, p.Text), 24)).
+                            Where(Function(w) w.Text.Contains(terms(0)) AndAlso
+                              terms.Skip(1).All(Function(t) If(t = "%",
+                                Regex.IsMatch(w.Text.Substring(w.Text.IndexOf(terms(0), StringComparison.Ordinal) + terms(0).Length), "[0-9]%"),
+                                w.Text.Contains(t)))).
+                            OrderBy(Function(w) w.Length).FirstOrDefault()]</InArgument>
+                        </Assign.Value>
+                      </Assign>
+                      <If Condition="[Not isScan]">
+                        <If.Then>
+                          <Assign DisplayName="본문 근거 보관">
+                            <Assign.To><OutArgument x:TypeArguments="local:LineWindow">[nativeHit]</OutArgument></Assign.To>
+                            <Assign.Value><InArgument x:TypeArguments="local:LineWindow">[best]</InArgument></Assign.Value>
+                          </Assign>
+                        </If.Then>
+                      </If>
+                    </Sequence>
+                  </ActivityAction>
+                </ForEach>
+                <InvokeMethod DisplayName="미검출은 0쪽과 빈 발췌로 기록" MethodName="Append">
+                  <InvokeMethod.TargetObject><InArgument x:TypeArguments="local:EvidenceTable">[evidence]</InArgument></InvokeMethod.TargetObject>
+                  <InArgument x:TypeArguments="x:String">[fields(0)]</InArgument>
+                  <InArgument x:TypeArguments="x:Int32">[If(nativeHit Is Nothing, 0, nativeHit.Page)]</InArgument>
+                  <InArgument x:TypeArguments="x:Int32">[If(best Is Nothing, 0, best.Page)]</InArgument>
+                  <InArgument x:TypeArguments="x:String">[If(nativeHit Is Nothing, "", nativeHit.Excerpt)]</InArgument>
+                  <InArgument x:TypeArguments="x:String">[If(best Is Nothing, "", best.Excerpt)]</InArgument>
+                </InvokeMethod>
+              </Sequence>
+            </ActivityAction>
+          </ForEach>
+          <InvokeMethod DisplayName="ocr.csv와 evidence.json 저장" MethodName="Save">
+            <InvokeMethod.TargetObject><InArgument x:TypeArguments="local:EvidenceTable">[evidence]</InArgument></InvokeMethod.TargetObject>
+          </InvokeMethod>
+        </Sequence>
         <Sequence DisplayName="홈페이지와 PDF 거래 조건 비교">
           <Sequence.Variables>
             <Variable x:TypeArguments="x:String" Name="webText"/>

@@ -27,27 +27,13 @@ public class ComparisonTable
             ["date"] = date, ["edition"] = edition
         });
 
-    private static void WriteAtomic(string path, string content, Encoding encoding)
-    {
-        var temp = path + "." + Guid.NewGuid().ToString("N");
-        try
-        {
-            File.WriteAllText(temp, content, encoding);
-            File.Move(temp, path, overwrite: true);
-        }
-        finally
-        {
-            File.Delete(temp);
-        }
-    }
-
     public void Save()
     {
         string[] columns = { "name", "web", "pdf", "state", "reason", "left", "right", "date", "edition" };
         const string header = "항목,홈페이지,설명서,판정,조건,홈페이지 발췌,설명서 1쪽 발췌,금리표 조회일,설명서 작성일";
         static string Quote(string value) => "\"" + value.Replace("\"", "\"\"") + "\"";
         var lines = rows.Select(row => string.Join(",", columns.Select(key => Quote(row[key]))));
-        WriteAtomic("comparison.json", JsonSerializer.Serialize(rows), new UTF8Encoding(false));
-        WriteAtomic("comparison.csv", header + "\n" + string.Join("\n", lines), Encoding.UTF8);
+        OutputFile.WriteAtomic("comparison.json", JsonSerializer.Serialize(rows), new UTF8Encoding(false));
+        OutputFile.WriteAtomic("comparison.csv", header + "\n" + string.Join("\n", lines), Encoding.UTF8);
     }
 }
