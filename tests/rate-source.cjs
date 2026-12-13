@@ -14,6 +14,18 @@ const {readFile} = require('node:fs/promises');
     await page.route('**/*', route => route.request().method() === 'GET' ? route.continue() : route.abort());
     await page.goto(base);
     await page.waitForSelector('#list button');
+    assert.equal((await page.innerText('#source')).trim(), '홈페이지 ↗ 캡처');
+    assert.equal(await page.textContent('#deskNumber'),'0000211861');
+    const title = await page.locator('#desk h1').boundingBox();
+    const code = await page.locator('#deskNumber').boundingBox();
+    assert(code.x >= title.x + title.width && code.y < title.y + title.height);
+    const checkSourceColor = async selector => {
+      await page.mouse.move(0,0);
+      const link = page.locator(selector).first();
+      assert.equal(await link.evaluate(el=>getComputedStyle(el).color),'rgb(215, 25, 31)');
+      assert.equal(await link.evaluate(el=>getComputedStyle(el).textDecorationLine),'underline');
+    };
+    await checkSourceColor('#homeLink');
     const reason = () => page.textContent('#why');
     const capture = page.locator('#snapshot');
     const audit = desk.audit;
@@ -51,6 +63,8 @@ const {readFile} = require('node:fs/promises');
     };
     for (const name of ['기본금리', '약정금리']) {
       await select(name);
+      assert.equal(await page.textContent('#item'),name);
+      assert(!(await page.innerText('#list')).match(/금리 · (상단|표)/));
       const explanation = await reason();
       for (const value of [desk.date,'2.00%','2.30%','2.3%','0.30%p','가입일']) {
         assert(explanation.includes(value), value);
@@ -61,6 +75,7 @@ const {readFile} = require('node:fs/promises');
     }
     assert.equal(await page.locator('#section option[value=links]').count(),0);
     async function checkDownload(selector, meta, title) {
+      await checkSourceColor(selector);
       const link = page.locator(selector);
       assert.equal(await link.textContent(), title+' 다운로드');
       const [download] = await Promise.all([page.waitForEvent('download'), link.click()]);
@@ -154,7 +169,7 @@ const {readFile} = require('node:fs/promises');
     await page.waitForSelector('#snapshot[src*="0000212114-"]');
     const batch = (await (await page.request.get(new URL('/api/deposits/0000212114/desk',base).href)).json()).audit;
     const files = batch.products[0].files;
-    await select('최대 우대 금리');
+    await select('최대 우대금리');
     await checkDownload('#download',batch.documents[files.description],'상품설명서');
     assert.match(await page.getAttribute('#mark','title'),/우대이율/);
     await page.selectOption('#documentType','terms');
@@ -192,8 +207,11 @@ const {readFile} = require('node:fs/promises');
     await page.waitForSelector('#list button');
     assert.equal(await reason(), summary.why);
     await page.goto(new URL('/result',base).href);
+    assert.equal(await page.textContent('#title'),'기본금리');
+    assert(!(await page.innerText('#list')).match(/금리 · (상단|표)/));
     await page.selectOption('#rates select:first-child',alternate.id);
     assert(await page.isVisible('#rates .ocr'));
+    await checkSourceColor('#rates a');
     assert.equal(await page.locator('#rates a').first().getAttribute('href'),alternate.url);
     assert(!(await page.locator('#rates').innerText()).includes('첨부 목록'));
     await checkDownload('#rates a[download^=특약]',terms,'특약');

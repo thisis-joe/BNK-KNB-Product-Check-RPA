@@ -294,6 +294,16 @@ $('plus').onclick = () => { zoom += 25; showPage(page); };
 $('locate').onclick = () => { if (anchor) showPage(anchor.page); };
 
 const format = value => /^[0-9]+원$/.test(value) ? Number(value.slice(0,-1)).toLocaleString('ko-KR') + '원' : value;
+// Keep the original identifiers for evidence lookup and normalize only visible labels.
+const rateNames = new Map([
+  ['상단 기본','기본금리'], ['표 약정','약정금리'], ['최고','최고금리'],
+  ['거래감사 우대','거래감사 우대금리'], ['최대 우대','최대 우대금리']
+]);
+function itemTitle(name) {
+  const label = name.replace(/ · (상단|표)$/, '');
+  return rateNames.get(label.replace(/ 금리$/, '')) || label;
+}
+
 function rateReason(item) {
   const summary = desk.items.find(row => row.name === '기본금리 · 상단');
   const table = desk.items.find(row => row.name === '약정금리 · 표');
@@ -349,7 +359,7 @@ function markCapture() {
   mark.style.top = (area.y + area.h / 2) * 100 + '%';
   mark.style.width = area.w * 100 + '%';
   mark.style.height = area.h * 100 + '%';
-  mark.setAttribute('aria-label', selected.name + ' 이미지 인식 위치');
+  mark.setAttribute('aria-label', itemTitle(selected.name) + ' 이미지 인식 위치');
 }
 $('webLocate').onclick = () => {
   if ($('webMark').hidden) {
@@ -428,12 +438,12 @@ function showVersion() {
   const multiple = audit.products.length > 1;
   $('version').hidden = !multiple;
   $('version').labels[0].hidden = !multiple;
-  const change = version.differences?.length ? '표시값 차이 · '+version.differences.join(', ')+' / ' : '';
+  const change = version.differences?.length ? '표시값 차이 · '+version.differences.map(itemTitle).join(', ')+' / ' : '';
   text('difference', !multiple ? '공시 상품번호 '+version.id :
     change+'같은 상품명으로 등록된 공시 '+audit.products.length+'건입니다. 번호를 바꾸면 아래 표와 원문만 바뀝니다. 상담 문구는 점검 대상 기준입니다.');
   text('dates', '홈페이지 제·개정 '+(f.webRevision || '미확인')+' · 설명서 작성 '+(f.edition || '미확인'));
   text('effective', '특약 제·개정 '+(f.revision || '미확인')+' · 시행 '+(f.effective || '미확인')+' · 기존 가입자 '+(f.existing || '미확인'));
-  text('auditWarnings', [...audit.errors,...version.warnings].join('\n'));
+  text('auditWarnings', [...audit.errors,...version.warnings].join('\n').replaceAll('상단 기본과 표 약정의 차이','기본금리와 약정금리의 차이'));
   text('rateTerm', f.months ? f.months+'개월' : f.balance ? '잔액 기준' : '기간 미확인');
   const rows = $('auditRows');
   rows.replaceChildren();
@@ -441,7 +451,7 @@ function showVersion() {
     const row = rows.insertRow();
     if (check.status !== '수치 동일') row.className = 'flag';
     const rider = /우대/.test(check.label) ? check.terms : '—';
-    for (const value of [check.label, check.web, check.pdf, rider, check.status])
+    for (const value of [itemTitle(check.label), check.web, check.pdf, rider, check.status])
       row.insertCell().textContent = value || '미확인';
   }
   const url = productURL(version);
@@ -455,8 +465,8 @@ function showVersion() {
     }
   }
   $('homeLink').hidden = !url;
-  text('sourceTitle', (url ? ' ' : '홈페이지 ')+'캡처 · 금리표 조회 '+(f.lookup || '미확인'));
-  text('note', '상품번호 '+version.id+' · 기본이율 기준 '+(f.basis || '미확인')+' · 개인별 적용금리는 확정할 수 없습니다.');
+  text('sourceTitle', (url ? ' ' : '홈페이지 ')+'캡처');
+  text('note', '기본이율 기준 '+(f.basis || '미확인')+' · 개인별 적용금리는 확정할 수 없습니다.');
   showCapture();
   showDocument();
 }
@@ -551,11 +561,12 @@ function select(item, move = false) {
   for (const row of $('list').querySelectorAll('button')) {
     row.setAttribute('aria-current', String(row.value === String(desk.items.indexOf(item))));
   }
-  text('item', item.name);
+  const title = itemTitle(item.name);
+  text('item', title);
   setBadge($('tag'), item);
   text('reason', item.pending ? '확인이 필요한 이유' : '자동 대조 완료');
   text('why', condition ? rateReason(item) : item.why);
-  renderPhrase(item.script);
+  renderPhrase(item.script.replace(item.name, title));
   text('feedback', '');
   showSources(item, condition);
   if (move) {
@@ -593,7 +604,7 @@ function filter(mode) {
     const row = document.createElement('button'), tag = document.createElement('span');
     setBadge(tag, item);
     row.value = desk.items.indexOf(item);
-    row.append(item.name, tag);
+    row.append(itemTitle(item.name), tag);
     row.onclick = () => select(item, true);
     $('list').append(row);
   }
@@ -605,7 +616,7 @@ for (const id of filters) $(id).onclick = () => filter(id);
 $('copy').onclick = async () => {
   const item = selected;
   try {
-    await navigator.clipboard.writeText(item.script);
+    await navigator.clipboard.writeText($('phrase').textContent);
     if (item === selected) text('feedback', '안내 문구를 복사했습니다.');
   } catch {
     if (item !== selected) return;

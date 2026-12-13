@@ -79,6 +79,8 @@ main{padding-block:22px}
 #progress{margin-top:12px;font-size:14px}
 #alert,#warning{color:var(--error);background:#fff0e9;padding:12px 16px;border-radius:8px;margin-bottom:18px}
 .toolbar{justify-content:space-between;flex-wrap:wrap;gap:18px;margin-bottom:14px}
+.productHeading{display:flex;align-items:baseline;flex-wrap:wrap;gap:2px 12px}
+#deskNumber{color:var(--sub);font-size:14px;letter-spacing:.015em;font-variant-numeric:tabular-nums;white-space:nowrap}
 .meta{margin-top:7px;font-size:14px;flex-wrap:wrap;gap:12px}
 #state{color:var(--green)}
 #state::before{content:"";display:inline-block;vertical-align:2px;width:7px;height:7px;border-radius:50%;margin-right:6px;background:currentColor}
@@ -145,14 +147,14 @@ details p,details h4{font-size:var(--small)}
 .documentHead{padding:6px 14px;min-height:49px;background:var(--bg);border-bottom:1px solid var(--line);flex-wrap:wrap;font-size:14px}
 .documentHead #edition{border:0;padding:0}
 #source{min-height:49px;text-wrap:balance}
-#source a,#download{color:var(--match);text-decoration:underline;text-underline-offset:3px}
+#source a,#download{color:var(--brand);text-decoration:underline;text-underline-offset:3px}
 #source a:hover,#download:hover{color:var(--deep);text-decoration-thickness:2px}
 #download{margin-left:auto;font-size:13px;white-space:nowrap;font-weight:650}
 #download::before{content:"↓ ";font-size:16px}
 #snapshotLink{display:block;position:relative}
 #webPaper{position:relative;padding-inline:16px 4px}
 #webLocate{min-width:0}
-#snapshotLink[href]:hover{outline:2px solid var(--match);outline-offset:-2px}
+#snapshotLink[href]:hover{outline:2px solid var(--brand);outline-offset:-2px}
 #anchorNote{color:var(--sub);font-size:12px}
 #anchorNote:empty{display:none}
 #webPaper{max-height:435px;overflow:auto;overscroll-behavior:contain}
@@ -272,6 +274,9 @@ footer .row{justify-content:flex-end;flex-wrap:wrap}
   .brand{flex-direction:column;justify-content:center;align-items:flex-start;gap:1px;font-size:15px}
 }
 @media(max-width:370px){
+  .productHeading{column-gap:8px}
+  .productHeading h1{font-size:20px}
+  #deskNumber{font-size:12px}
   #opsButton svg,.script h3 svg,.actions svg{display:none}
   .actions button{font-size:12px}
   .wrap{width:calc(100% - 24px)}
