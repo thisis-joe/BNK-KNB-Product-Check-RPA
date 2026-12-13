@@ -152,9 +152,10 @@
                   </select>
                   <button id="smaller" aria-label="홈페이지 축소">−</button><span id="magnification"></span>
                   <button id="larger" aria-label="홈페이지 확대">+</button>
+                  <button id="webLocate" aria-label="홈페이지 근거 위치">근거 위치</button>
                 </div>
                 <div id="webPaper" tabindex="0" role="region" aria-label="홈페이지 캡처">
-                  <a id="snapshotLink" target="_blank" rel="noopener noreferrer" tabindex="-1"><img id="snapshot" alt="홈페이지 캡처"></a>
+                  <a id="snapshotLink" target="_blank" rel="noopener noreferrer" tabindex="-1"><img id="snapshot" alt="홈페이지 캡처"><span class="sourceMark" id="webMark" hidden><span>OCR</span></span></a>
                 </div>
                 <p id="noCapture" role="status" hidden>이 구역의 캡처를 불러오지 못했습니다.</p>
               </div>
@@ -180,7 +181,7 @@
                 <span id="anchorNote" role="status"></span>
               </div>
               <div id="paper" tabindex="0" role="region" aria-label="상품설명서 원문">
-                <div id="sheet"><img id="image" alt="상품설명서"><div id="mark" hidden><span>PDF</span></div></div>
+                <div id="sheet"><img id="image" alt="상품설명서"><div class="sourceMark" id="mark" hidden><span>PDF</span></div></div>
               </div>
               <p id="unavailable" role="status" hidden>첨부 원문을 불러오지 못했습니다.</p>
             </section>

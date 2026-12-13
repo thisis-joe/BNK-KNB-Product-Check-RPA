@@ -197,7 +197,7 @@ let anchor = null;
 function findAnchor(doc, type) {
   const name = selected.name;
   if (type === 'description' && !attachment && selected.page && Number.isFinite(selected.y) && selected.y >= 0 && selected.y <= 1)
-    return {page:selected.page, y:selected.y};
+    return {page:selected.page, y:selected.y, start:selected.start};
   if (!doc?.locations || version?.unverified?.includes(type)) return null;
   const rules = [
     [/최[소저]\s*가입금액/, ['최저가입금액','가입금액','계약금액']],
@@ -244,11 +244,13 @@ function position() {
   const y = page === anchor?.page ? anchor.y : -1;
   $('mark').hidden = !(y >= 0 && y <= 1);
   $('mark').style.top = y * 100 + '%';
+  $('mark').style.left = (anchor?.start || .07) * 100 + '%';
+  $('mark').classList.toggle('endLabel', anchor?.start > .07);
   const paper = $('paper');
   paper.scrollTop = $('mark').hidden ? 0 : y * $('image').height - paper.clientHeight * .42;
   const center = (paper.scrollWidth - paper.clientWidth) / 2;
   const labelLeft = $('mark').offsetLeft - $('mark').firstElementChild.offsetWidth;
-  paper.scrollLeft = $('mark').hidden ? center : Math.min(center, labelLeft);
+  paper.scrollLeft = $('mark').hidden || anchor?.start > .07 ? center : Math.min(center, labelLeft);
 }
 function showPage(n) {
   const serial = attachment || (desk.batch && desk.audit.products[0].files.description);
@@ -314,11 +316,56 @@ function rateReason(item) {
     `설명서 1쪽의 기본이율(${pdf})과 금리표의 약정금리는 수치가 ${match}. 금리표 조회일은 가입일과 다를 수 있어 이 자료만으로 고객의 가입일 고시금리를 확정할 수 없습니다.`;
 }
 
+function webKey(name) {
+  if (name.includes('가입금액')) return 'amount';
+  if (name.includes('가입기간')) return 'period';
+  if (name.includes('우대')) return 'bonus';
+  if (name.includes('약정')) return 'contract';
+  if (name.includes('최고')) return 'max';
+  if (name.includes('기본')) return 'base';
+}
+
+function captureSection(item) {
+  return item.section || (item.name.includes('가입') ? 'info' : /약정|우대/.test(item.name) ? 'rates' : 'top');
+}
+
+function locateCapture() {
+  const mark = $('webMark'), paper = $('webPaper');
+  if (mark.hidden || !paper.clientWidth) return;
+  paper.scrollTop = mark.offsetTop - paper.clientHeight * .42;
+  const centered = mark.offsetLeft + (mark.offsetWidth - paper.clientWidth) / 2;
+  paper.scrollLeft = mark.offsetWidth > paper.clientWidth ? 0 : centered + $('snapshotLink').offsetLeft;
+}
+
+function markCapture() {
+  const mark = $('webMark');
+  const key = webKey(selected.name);
+  const area = version.webMarks?.[$('section').value]?.[key];
+  mark.hidden = !area;
+  $('webLocate').disabled = !area && !version.webMarks?.[captureSection(selected)]?.[key];
+  mark.classList.toggle('endLabel', key === 'max');
+  if (!area) return;
+  mark.style.left = area.x * 100 + '%';
+  mark.style.top = (area.y + area.h / 2) * 100 + '%';
+  mark.style.width = area.w * 100 + '%';
+  mark.style.height = area.h * 100 + '%';
+  mark.setAttribute('aria-label', selected.name + ' 이미지 인식 위치');
+}
+$('webLocate').onclick = () => {
+  if ($('webMark').hidden) {
+    $('section').value = captureSection(selected);
+    showCapture();
+  } else locateCapture();
+};
+$('snapshot').onload = locateCapture;
+new ResizeObserver(locateCapture).observe($('snapshotLink'));
+
 function zoomCapture(amount) {
   webZoom = amount;
   $('smaller').disabled = amount <= 100;
   $('larger').disabled = amount >= 250;
-  $('snapshot').style.width = amount+'%';
+  $('snapshotLink').style.width = amount+'%';
+  locateCapture();
   text('magnification', amount+'%');
 }
 function showCapture() {
@@ -328,13 +375,14 @@ function showCapture() {
   $('webPaper').hidden = !src;
   $('snapshot').alt = version.id + ' ' + (section.selectedOptions[0]?.text || '') + ' 캡처';
   if (src) $('snapshot').src = src;
-  zoomCapture(100);
   $('webPaper').scrollTo(0,0);
+  markCapture();
+  zoomCapture(100);
 }
 $('section').onchange = showCapture;
 $('smaller').onclick = () => zoomCapture(webZoom-25);
 $('larger').onclick = () => zoomCapture(webZoom+25);
-$('snapshot').onerror = () => { $('noCapture').hidden = false; $('webPaper').hidden = true; };
+$('snapshot').onerror = () => { $('webLocate').disabled = true; $('noCapture').hidden = false; $('webPaper').hidden = true; };
 
 function showDocument() {
   const type = $('documentType').value;
@@ -424,7 +472,7 @@ function showSources(item, condition) {
   if (captured) {
     $('version').replaceChildren(...desk.audit.products.map((row,i) =>
       new Option((i ? '비교용 · ' : '점검 대상 · ')+row.id,row.id)));
-    $('section').value = item.section || (item.name.includes('가입') ? 'info' : /약정|우대/.test(item.name) ? 'rates' : 'top');
+    $('section').value = captureSection(item);
     showVersion();
     return;
   }

@@ -34,6 +34,21 @@ const {readFile} = require('node:fs/promises');
       assert.equal(await img.getAttribute('src')===src,true,id);
     };
     const select = name => page.locator('#list button').filter({hasText:name}).first().click();
+    const checkCaptureMark = async (row, key) => {
+      const section = await page.inputValue('#section');
+      const box = row.webMarks[section][key];
+      assert(box && await page.isVisible('#webMark'), key);
+      assert.equal(await page.textContent('#webMark'),'OCR');
+      const rect = await capture.boundingBox();
+      const mark = await page.locator('#webMark').boundingBox();
+      assert(Math.abs(mark.x - rect.x - box.x * rect.width) < 1);
+      assert(Math.abs(mark.y + mark.height/2 - rect.y - (box.y+box.h/2)*rect.height) < 1);
+      assert(await page.evaluate(() => {
+        const style = id => getComputedStyle(document.getElementById(id));
+        return style('webMark').outlineColor === style('mark').outlineColor &&
+          style('webMark').outlineWidth === '2px' && style('mark').outlineWidth === '2px';
+      }));
+    };
     for (const name of ['기본금리', '약정금리']) {
       await select(name);
       const explanation = await reason();
@@ -42,6 +57,7 @@ const {readFile} = require('node:fs/promises');
       }
       const section = name === '기본금리' ? 'top' : 'rates';
       await checkImage('#snapshot',audit.images[original.shots[section]]);
+      await checkCaptureMark(original, section==='top'?'base':'contract');
     }
     assert.equal(await page.locator('#section option[value=links]').count(),0);
     async function checkDownload(selector, meta, title) {
@@ -64,11 +80,18 @@ const {readFile} = require('node:fs/promises');
         if (key === 'links') continue;
         await page.selectOption('#section',key);
         await checkImage('#snapshot',audit.images[file]);
+        assert.equal(await page.isVisible('#webMark'),key==='rates');
       }
     }
     assert.equal(await page.locator('#auditRows .flag').count(),0);
     assert.match(await page.textContent('#auditWarnings'),/개정일 오류/);
+    await page.selectOption('#section','history');
+    await page.click('#webLocate');
+    assert.equal(await page.inputValue('#section'),'rates');
+    await checkImage('#snapshot',audit.images[alternate.shots.rates]);
+    await checkCaptureMark(alternate,'contract');
     await page.click('#larger');
+    await checkCaptureMark(alternate,'contract');
     assert.equal(await page.textContent('#magnification'),'125%');
     await page.click('#smaller');
     await page.selectOption('#documentType','terms');
@@ -104,6 +127,9 @@ const {readFile} = require('node:fs/promises');
     await checkLabel();
     async function checkClause(item, word, number) {
       await select(item);
+      await capture.evaluate(img => img.decode());
+      const key = item.includes('가입금액') ? 'amount' : {'가입기간':'period','기본금리':'base','최고금리':'max','우대금리':'bonus'}[item];
+      await checkCaptureMark(original,key);
       await page.selectOption('#documentType','terms');
       assert(await page.isEnabled('#locate'),item);
       await page.click('#locate');
@@ -167,11 +193,13 @@ const {readFile} = require('node:fs/promises');
     assert.equal(await reason(), summary.why);
     await page.goto(new URL('/result',base).href);
     await page.selectOption('#rates select:first-child',alternate.id);
+    assert(await page.isVisible('#rates .ocr'));
     assert.equal(await page.locator('#rates a').first().getAttribute('href'),alternate.url);
     assert(!(await page.locator('#rates').innerText()).includes('첨부 목록'));
     await checkDownload('#rates a[download^=특약]',terms,'특약');
     await page.locator('#rates select').last().selectOption(terms.pages[1]);
     await checkImage('#rates img',audit.images[terms.pages[1]]);
+    assert(!await page.isVisible('#rates .ocr'));
     assert.deepEqual(errors,[]);
     console.log('PASS dates, per-number rates, real captures, inline terms and PDF, offline preview, legacy fallback and isolation');
   } finally { await browser.close(); }

@@ -19,8 +19,12 @@
 nav button:first-child{color:#924508}nav button:nth-child(2){color:#08705e}
 @media(max-width:480px){.counts{gap:10px;flex-wrap:wrap}.counts b{margin-left:4px}}
 #rates a{display:inline-block;font-weight:600;color:#1559a6;text-decoration:underline;margin:5px 10px 5px 0}
-#mark{border-block:1px solid #e69700;border-left:0}
-#mark::before{content:"PDF";position:absolute;right:100%;top:50%;transform:translateY(-50%);writing-mode:vertical-rl;text-orientation:upright;white-space:nowrap;background:#933d00;color:white;font:800 10px/1.5 system-ui;padding:4px 0}
+#rates .capture{position:relative;margin-left:6px}
+#rates .ocr{position:absolute;transform:translateY(-50%);pointer-events:none}
+#mark,#rates .ocr{outline:2px solid #6241bb;background:#ffda4054;border:0;border-radius:2px}
+#mark::before,#rates .ocr::before{content:"PDF";position:absolute;right:100%;top:50%;transform:translateY(-50%);writing-mode:vertical-rl;text-orientation:upright;white-space:nowrap;background:#54339f;color:white;font:800 10px/1.5 system-ui;padding:4px 0}
+#rates .ocr::before{content:"OCR"}
+#mark.endLabel::before,#rates .ocr.endLabel::before{right:auto;left:100%}
 </style>
 <header><span class="logo">✓</span><span class="project">BNK경남은행 금융상품 점검 자동화 RPA</span></header>
 <main><div class="bar"><div><h1>경남은행 다시 ON 정기예금</h1><p><span id="source"></span> · <span id="edition"></span></p></div><div class="counts"><span class="warn">확인 필요<b id="pending"></b></span><span class="ok">정확히 일치<b id="matched"></b></span><span class="meaning">의미 일치<b id="context"></b></span></div></div>
@@ -50,6 +54,8 @@ let selected=(requested && items[Number(requested[1])-1])||items.find(x=>!ok(x))
 });
 function position(){
  const y=page===(selected.pdf||selected.ocr)?selected.y:-1;
+ $('mark').style.left=(selected.start||.07)*100+'%';
+ $('mark').classList.toggle('endLabel',selected.start>.07);
  $('mark').hidden=y<0;$('mark').style.top=y*100+'%';
  $('paper').scrollTop=Math.max(0,y*$('img').height-$('paper').clientHeight*.45);
 }
@@ -63,10 +69,19 @@ function originals(item) {
  version.setAttribute('aria-label','상품번호');area.setAttribute('aria-label','원문 구역');
  const image=document.createElement('img'),note=document.createElement('p'),warning=document.createElement('p');
  const links=document.createElement('div');
+ const frame=document.createElement('div'), mark=document.createElement('span');
+ frame.className='capture';mark.className='ocr';frame.append(image,mark);
+ const key=/가입금액/.test(item.name)?'amount':/기간/.test(item.name)?'period':/우대/.test(item.name)?'bonus':
+   /약정/.test(item.name)?'contract':/최고/.test(item.name)?'max':'base';
  const zoom=document.createElement('button');zoom.textContent='확대';warning.className='review';
- zoom.onclick=()=>{zoom.textContent=image.classList.toggle('zoomed')?'축소':'확대'};
+ zoom.onclick=()=>{zoom.textContent=frame.classList.toggle('zoomed')?'축소':'확대'};
  for(const row of audit.products)version.add(new Option(row.id===audit.primary?'점검 대상 '+row.id:'비교 '+row.id,row.id));
  function showImage(){
+   const row=audit.products[version.selectedIndex];
+   const section=Object.keys(row.shots).find(k=>row.shots[k]===area.value);
+   const box=row.webMarks?.[section]?.[key];
+   mark.hidden=!box;mark.classList.toggle('endLabel',key==='max');
+   if(box)Object.assign(mark.style,{left:box.x*100+'%',width:box.w*100+'%',top:(box.y+box.h/2)*100+'%',height:box.h*100+'%'});
    image.src=audit.images[area.value];image.alt=version.value+' '+area.selectedOptions[0].text;
  }
  function change(){
@@ -95,7 +110,7 @@ function originals(item) {
    showImage();
  }
  version.onchange=change;area.onchange=showImage;
- panel.append(version,links,note,warning,area,zoom,image);
+ panel.append(version,links,note,warning,area,zoom,frame);
  change();panel.scrollTop=0;
 }
 function draw(){

@@ -41,10 +41,28 @@ let page = document.page(at:0)!
 let box = page.bounds(for:.mediaBox)
 let checks = zip(comparison, anchors).map { row, anchor -> [String:Any] in
     var y = -1.0
+    var start = 0.07
     if let hit = document.findString(anchor,withOptions:[]).first(where: { $0.pages.first == page }) {
-        y = (box.maxY - hit.bounds(for:page).midY) / box.height
+        // A rate may sit on the line below its heading. Center the band on
+        // the nearby value so the border never crosses the number.
+        var center = hit.bounds(for:page).midY
+        if let rate = row["pdf"], rate.hasSuffix("%"),
+           let value = document.findString(rate, withOptions: []).first(where: {
+               guard $0.pages.first == page else { return false }
+               let distance = center - $0.bounds(for:page).midY
+               return (-3...30).contains(distance)
+           }) {
+            let bounds = value.bounds(for:page)
+            if abs(bounds.midY - center) > 6,
+               let line = page.selectionForLine(at:CGPoint(x:bounds.midX, y:bounds.midY)) {
+                // Do not draw a border through a vertically centered, multi-line row heading.
+                start = max(start, (line.bounds(for:page).minX - box.minX - 5) / box.width)
+            }
+            center = bounds.midY
+        }
+        y = (box.maxY - center) / box.height
     }
-    return ["name":row["name"]!, "state":row["state"]!, "pdf":1, "y":y,
+    return ["name":row["name"]!, "state":row["state"]!, "pdf":1, "y":y, "start":start,
             "web":row["web"]!, "value":row["pdf"]!, "note":row["reason"]!,
             "excerpt":[row["left"]!,row["right"]!]]
 }
@@ -98,7 +116,7 @@ if CommandLine.arguments.contains("--desk") {
     // The service streams originals from its archive instead of serializing them into /api/desk.
     var deskAudit = audit as? [String:Any]
     deskAudit?.removeValue(forKey:"originals")
-    let positions = (checks + items).map { ["name": $0["name"]!, "y": $0["y"]!] }
+    let positions = (checks + items).map { ["name": $0["name"]!, "y": $0["y"]!, "start": $0["start"] ?? 0.07] }
     try JSONSerialization.data(withJSONObject: ["pages": pages, "positions": positions, "audit":deskAudit as Any])
         .write(to: URL(fileURLWithPath: "viewer.json"), options: .atomic)
 }

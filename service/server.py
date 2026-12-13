@@ -132,6 +132,7 @@ def inspect():
                 raise ValueError("교차 검증 원문 누락")
             for item, position in zip(summary["items"], viewer["positions"]):
                 item["y"] = position["y"]
+                item["start"] = position.get("start", 0.07)
             if summary["mail"].get("error"):
                 with lock:
                     status["log"].append(summary["mail"]["error"])
