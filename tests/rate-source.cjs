@@ -85,7 +85,13 @@ const {readFile} = require('node:fs/promises');
       await download.delete();
     }
     await checkDownload('#download',audit.documents[original.files.description],'상품설명서');
+    assert(!await page.isVisible('#audit'));
+    await page.click('#showAudit');
+    assert(await page.isVisible('#audit'));
     assert.equal(await page.locator('#auditRows .flag').count(),3);
+    await page.keyboard.press('Escape');
+    assert(!await page.isVisible('#audit'));
+    assert(await capture.isVisible());
     for (const row of [original, alternate]) {
       await page.selectOption('#version',row.id);
       assert.equal(await page.getAttribute('#homeLink','href'),row.url);
@@ -101,7 +107,11 @@ const {readFile} = require('node:fs/promises');
       }
     }
     assert.equal(await page.locator('#auditRows .flag').count(),0);
+    assert.match(await page.textContent('#difference'),/상담 문구.*점검 대상.*개정일 오류/);
+    await page.click('#showAudit');
+    assert.match(await page.textContent('#auditTitle'), /0000211992/);
     assert.match(await page.textContent('#auditWarnings'),/개정일 오류/);
+    await page.click('#audit .close');
     await page.selectOption('#section','history');
     await page.click('#webLocate');
     assert.equal(await page.inputValue('#section'),'rates');
@@ -177,6 +187,7 @@ const {readFile} = require('node:fs/promises');
       assert.equal(await page.textContent('#page'), entry.page+' / 4');
       assert(await page.isVisible('#mark'));
       assert(await page.isVisible('#noticeScope'));
+      assert(!await page.isVisible('#showAudit'));
       assert(!await page.isVisible('#audit'));
       assert(!await page.isVisible('#version'));
       await page.click('#extracts summary');

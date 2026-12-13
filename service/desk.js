@@ -100,6 +100,7 @@ async function loadProducts() {
       const product = byId.get(id);
       if (!product) return;
       if (mail.open) mail.close();
+      if ($('audit').open) $('audit').close();
       const changed = productId !== id;
       productId = id;
       deposit = product.group === '예금' && (!legacy || id === enabledProduct);
@@ -452,13 +453,17 @@ function showVersion() {
   }
   const multiple = audit.products.length > 1;
   $('version').hidden = !multiple;
-  $('version').labels[0].hidden = !multiple;
-  const change = version.differences?.length ? '표시값 차이 · '+version.differences.map(itemTitle).join(', ')+' / ' : '';
-  text('difference', !multiple ? '공시 상품번호 '+version.id :
-    change+'같은 상품명으로 등록된 공시 '+audit.products.length+'건입니다. 번호를 바꾸면 아래 표와 원문만 바뀝니다. 상담 문구는 점검 대상 기준입니다.');
+  const alternate = version !== audit.products[0];
+  const alerts = alternate ? [
+    '비교용 공시입니다. 상담 문구는 점검 대상 '+audit.products[0].id+' 기준입니다.',
+    ...version.warnings
+  ] : [...audit.errors, ...version.warnings.filter(message=>/오류|실패|누락|불일치/.test(message))];
+  text('difference', alerts.join(' '));
+  text('auditTitle', '공시 상세 · '+version.id);
   text('dates', '홈페이지 제·개정 '+(f.webRevision || '미확인')+' · 설명서 작성 '+(f.edition || '미확인'));
   text('effective', '특약 제·개정 '+(f.revision || '미확인')+' · 시행 '+(f.effective || '미확인')+' · 기존 가입자 '+(f.existing || '미확인'));
-  text('auditWarnings', [...audit.errors,...version.warnings].join('\n').replaceAll('상단 기본과 표 약정의 차이','기본금리와 약정금리의 차이'));
+  const change = version.differences?.length ? ['점검 대상과 다른 항목 · '+version.differences.map(itemTitle).join(', ')] : [];
+  text('auditWarnings', [...audit.errors,...version.warnings,...change].join('\n').replaceAll('상단 기본과 표 약정의 차이','기본금리와 약정금리의 차이'));
   text('rateTerm', f.months ? f.months+'개월' : f.balance ? '잔액 기준' : '기간 미확인');
   const rows = $('auditRows');
   rows.replaceChildren();
@@ -489,7 +494,9 @@ $('version').onchange = showVersion;
 
 function showSources(item, condition) {
   const captured = !!desk.audit?.products?.[0]?.shots && Object.keys(desk.audit.products[0].shots).length > 0;
-  $('audit').hidden = !captured || !condition;
+  if ($('audit').open) $('audit').close();
+  $('sourceOptions').hidden = !captured || !condition;
+  text('difference', '');
   $('captures').hidden = $('documentType').hidden = !captured;
   $('noticeScope').hidden = condition || !captured;
   $('documentType').value = 'description';
@@ -647,7 +654,8 @@ $('copy').onclick = async () => {
   }
 };
 
-for (const dialog of [mail, ops]) {
+$('showAudit').onclick = () => $('audit').showModal();
+for (const dialog of [mail, ops, $('audit')]) {
   dialog.querySelectorAll('.close').forEach(button => button.onclick = () => dialog.close());
   const outside = event => {
     const r = dialog.getBoundingClientRect();
@@ -934,6 +942,7 @@ async function poll() {
       if (seq !== generation) return;
       if (next && next.id !== s.inspection) return;
       if (mail.open) mail.close();
+      if ($('audit').open) $('audit').close();
       desk = next;
       requestError = false;
     }

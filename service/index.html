@@ -124,26 +124,15 @@
           <small id="feedback" role="status"></small>
         </section>
         <section id="evidence" aria-labelledby="evidenceTitle">
-          <h3 id="evidenceTitle" tabindex="-1">원문 대조</h3>
-          <p id="noticeScope" hidden>자동 판정은 설명서 본문과 OCR을 비교한 결과입니다. 홈페이지는 직접 대조용입니다.</p>
-          <section id="audit" hidden aria-label="상품번호별 금리와 특약 대조">
-            <div class="row auditHead">
-              <label for="version">비교할 공시</label>
-              <select id="version" aria-describedby="difference"></select>
-              <span id="difference"></span>
+          <div class="row evidenceHead">
+            <h3 id="evidenceTitle" tabindex="-1">원문 대조</h3>
+            <p id="noticeScope" hidden>자동 판정은 설명서 본문과 OCR 기준입니다. 홈페이지는 직접 대조용입니다.</p>
+            <div id="sourceOptions" class="row" hidden>
+              <select id="version" aria-label="비교할 공시" aria-describedby="difference"></select>
+              <button id="showAudit" aria-haspopup="dialog" aria-controls="audit">공시 상세</button>
             </div>
-            <div class="auditData">
-              <div>
-                <p id="dates"></p>
-                <p id="effective"></p>
-                <p id="auditWarnings" role="status"></p>
-              </div>
-              <table aria-label="상품번호별 금리 비교">
-                <thead><tr><th id="rateTerm">금리</th><th>홈페이지</th><th>설명서</th><th>특약</th><th>대조</th></tr></thead>
-                <tbody id="auditRows"></tbody>
-              </table>
-            </div>
-          </section>
+          </div>
+          <p id="difference" role="status"></p>
           <div class="documents">
             <section class="document">
               <h3 id="source"><a id="homeLink" target="_blank" rel="noopener noreferrer" hidden>홈페이지 ↗</a><span id="sourceTitle"></span></h3>
@@ -200,6 +189,23 @@
     <a class="toTop" href="#home">맨 위로<svg aria-hidden="true"><use href="#chevron"/></svg></a>
   </section>
 </main>
+<dialog id="audit" aria-labelledby="auditTitle">
+  <div class="dialogHead row">
+    <h2 id="auditTitle">공시 상세</h2>
+    <button aria-label="닫기" class="close"><svg aria-hidden="true"><use href="#close"/></svg></button>
+  </div>
+  <div class="auditData">
+    <div>
+      <p id="dates"></p>
+      <p id="effective"></p>
+      <p id="auditWarnings" role="status"></p>
+    </div>
+    <table aria-label="상품번호별 금리 비교">
+      <thead><tr><th id="rateTerm">금리</th><th>홈페이지</th><th>설명서</th><th>특약</th><th>대조</th></tr></thead>
+      <tbody id="auditRows"></tbody>
+    </table>
+  </div>
+</dialog>
 <dialog id="ops" aria-labelledby="opsTitle">
   <div class="dialogHead row">
     <h2 id="opsTitle">RPA 운영 현황</h2>

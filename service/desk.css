@@ -122,8 +122,15 @@ summary::-webkit-details-marker{display:none}
 summary:after{content:"";display:inline-block;width:7px;height:7px;border:solid currentColor;border-width:0 1.5px 1.5px 0;transform:rotate(45deg);margin:0 0 3px 10px}
 details[open] summary:after{transform:rotate(225deg);margin-bottom:0}
 #evidence p,#evidence h4{font-size:var(--small)}
-#evidenceTitle{font-size:15px;padding:15px 0;color:var(--sub)}
-#noticeScope{margin:-6px 0 10px;color:var(--sub)}
+.evidenceHead{min-height:52px;gap:5px 14px;flex-wrap:wrap;padding:8px 0}
+#evidenceTitle{font-size:15px;color:var(--ink);white-space:nowrap}
+#noticeScope{color:var(--sub);line-height:1.5}
+#sourceOptions{margin-left:auto;gap:10px;font-size:13px}
+#showAudit{min-height:34px;padding:0 2px;color:var(--sub);text-decoration:underline;text-underline-offset:3px;border:0;white-space:nowrap}
+#showAudit:hover{color:var(--deep)}
+#difference:not(:empty){color:var(--amber);margin-bottom:10px}
+#audit .auditData{overflow:auto;padding:0 18px 18px;display:block}
+#audit .auditData>div{padding:0 0 14px;font-size:14px}
 #extracts summary{font-size:13px;padding:11px 0 3px}
 #extracts p{line-height:1.65;margin-top:4px}
 .documents{display:grid;grid-template-columns:minmax(0,2fr) minmax(0,3fr);gap:14px}
@@ -134,13 +141,8 @@ details[open] summary:after{transform:rotate(225deg);margin-bottom:0}
 .sourceRow{display:flex;align-items:center;justify-content:space-between;gap:8px;margin:0 10px;padding:7px 10px;border-bottom:1px solid var(--line);font-size:14px}
 .sourceRow b{font-variant-numeric:tabular-nums}
 .sourceRow[aria-current=true]{background:#fff4c5;box-shadow:inset 4px 0 #ecad11}
-#audit{margin-bottom:14px;border:1px solid var(--line);border-radius:12px;overflow:hidden}
-.auditHead{padding:9px 14px;background:var(--bg);flex-wrap:wrap;font-size:14px}
-.auditHead label{font-weight:700}
-#difference{color:var(--sub);font-size:13px}
 #evidence select{font:inherit;font-weight:600;min-height:34px;max-width:100%;border-radius:7px;border:1px solid var(--border);padding:4px 8px;color:var(--ink);background:white}
-.auditData{display:grid;grid-template-columns:1fr 1fr;align-items:center}
-.auditData>div{padding:12px 16px;line-height:1.8}
+.auditData{line-height:1.8}
 #auditWarnings{color:var(--amber);white-space:pre-line;font-weight:600;margin-top:4px}
 #audit table{font-size:13px;text-align:right}
 #audit th,#audit td{padding:5px 10px;white-space:normal;text-align:right}
@@ -164,11 +166,12 @@ details[open] summary:after{transform:rotate(225deg);margin-bottom:0}
 #webPaper{max-height:435px;overflow:auto;overscroll-behavior:contain}
 #snapshot{width:100%;display:block}
 #captures .tools{border-bottom:1px solid var(--line)}
-@media(max-width:900px){.auditData{grid-template-columns:minmax(0,1fr)}}
 @media(max-width:610px){
   #audit th,#audit td{font-size:12px;padding:6px 3px}
   #audit table{table-layout:fixed}
-  .auditHead,.auditData>div{padding:9px}
+  #audit .auditData{padding:0 10px 14px}
+  #audit .dialogHead h2{font-size:17px}
+  #sourceOptions{gap:6px;font-size:12px}
   #audit th:first-child{width:22%}
   #evidence select{min-height:40px}
 }
