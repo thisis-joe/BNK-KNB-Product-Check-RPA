@@ -124,6 +124,7 @@ details p,details h4{font-size:var(--small)}
 .sourceRow{display:flex;align-items:center;justify-content:space-between;gap:8px;margin:0 10px;padding:7px 10px;border-bottom:1px solid var(--line);font-size:14px}
 .sourceRow b{font-variant-numeric:tabular-nums}
 .sourceRow[aria-current=true]{background:#fff4c5;box-shadow:inset 4px 0 #ecad11}
+#officialSource{display:inline-block;padding:8px 0 4px;font-size:14px;font-weight:650;text-decoration:underline}
 #note{margin-top:15px}
 .tools{justify-content:center;padding:5px;flex-wrap:wrap;gap:7px;font-size:13px}
 .tools button{min-width:34px;min-height:34px;padding:2px 7px}

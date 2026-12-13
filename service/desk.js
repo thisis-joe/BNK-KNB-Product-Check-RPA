@@ -217,15 +217,56 @@ $('plus').onclick = () => { zoom += 25; showPage(page); };
 $('locate').onclick = () => showPage(selected.page);
 
 const format = value => /^[0-9]+원$/.test(value) ? Number(value.slice(0,-1)).toLocaleString('ko-KR') + '원' : value;
+function rateReason(item) {
+  const summary = desk.items.find(row => row.name === '기본금리 · 상단');
+  const table = desk.items.find(row => row.name === '약정금리 · 표');
+  if (!summary || !table || (item !== summary && item !== table)) return item.why;
+
+  // Combine only validated rates from the same term and inspection.
+  const rows = [summary, table];
+  const term = summary.excerpts[0].match(/\d+개월/)?.[0];
+  if (!term || !/^\d{4}-\d{2}-\d{2}$/.test(desk.date) ||
+      !rows.every(row => ['표시값 동일', '표시값 차이'].includes(row.state) &&
+        row.excerpts.every(part => part.match(/\d+개월/)?.[0] === term) &&
+        row.values.every(value => /^\d+(?:\.\d+)?%$/.test(value)))) return item.why;
+  const [base, pdf] = summary.values;
+  const [contract, reference] = table.values;
+  if (pdf !== reference) return item.why;
+  const gap = Math.abs(parseFloat(base) - parseFloat(contract));
+  const difference = gap ? `두 수치의 차이는 ${gap.toFixed(2)}%p입니다.` : '두 표시값은 같습니다.';
+  const match = table.state === '표시값 동일' ? '같습니다' : '다릅니다';
+  return `${term} 기준 홈페이지 상단 기본금리는 ${base}, ${desk.date} 조회한 금리표의 만기지급식 약정금리는 ${contract}입니다. ${difference} ` +
+    `설명서 1쪽의 기본이율(${pdf})과 금리표의 약정금리는 수치가 ${match}. 금리표 조회일은 가입일과 다를 수 있어 이 자료만으로 고객의 가입일 고시금리를 확정할 수 없습니다.`;
+}
+
+function addSourceLink(rows, name) {
+  let url;
+  try { url = new URL(desk.source); } catch { return; }
+  if (url.origin !== 'https://m.knbank.co.kr' || url.pathname !== '/ib20/mnu/MBWSFM020101000' ||
+      url.searchParams.get('fnc_prd_no') !== enabledProduct) return;
+  const link = document.createElement('a');
+  link.id = 'officialSource';
+  link.href = url.href;
+  link.target = '_blank';
+  link.rel = 'noopener noreferrer';
+  link.textContent = '경남은행 상품 원문 열기 ↗';
+  const path = document.createElement('p');
+  const section = ['가입기간','최소 가입금액','최대 가입금액'].includes(name)
+    ? '상품안내' : '상품 상단 및 금리안내 → 적용이율';
+  path.append(link, document.createElement('br'), section);
+  rows.append(path);
+}
+
 function showSources(item, condition) {
   $('webRows').hidden = !condition;
   $('extracts').hidden = condition;
-  text('source', condition ? '홈페이지 저장본 · ' + desk.date + ' 조회' : '본문과 이미지 인식 결과');
+  text('source', condition ? '홈페이지 발췌 · ' + desk.date + ' 조회' : '본문과 이미지 인식 결과');
   text('edition', '상품설명서 · ' + desk.edition + ' 작성');
   text('note', item.note);
   if (condition) {
     const rows = $('webRows');
     rows.replaceChildren();
+    addSourceLink(rows, item.name);
     const groups = [
       ['상품 상단', ['기본금리 · 상단', '최고금리']],
       ['금리표 · 적용이율', ['약정금리 · 표','우대금리']],
@@ -290,7 +331,7 @@ function select(item, move = false) {
   text('tag', item.label);
   $('tag').classList.toggle('review', item.pending);
   text('reason', item.pending ? '확인이 필요한 이유' : '자동 대조 완료');
-  text('why', item.why);
+  text('why', condition ? rateReason(item) : item.why);
   renderPhrase(item.script);
   text('feedback', '');
   showSources(item, condition);
