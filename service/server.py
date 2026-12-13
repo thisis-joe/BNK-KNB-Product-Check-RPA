@@ -21,7 +21,8 @@ from urllib.parse import quote
 ROOT = Path(__file__).resolve().parents[1]
 if not __package__:
     sys.path.insert(0, str(ROOT))
-from service import handoff, batch, sources
+from service import handoff, batch, sources, flow
+from uuid import uuid4
 
 PORT = int(os.getenv("DISCLOSURE_PORT", "8765"))
 HISTORY = ROOT / ".local/history" / ("runs.sqlite3" if PORT == 8765 else f"{PORT}/runs.sqlite3")
@@ -75,6 +76,17 @@ def count_rows(path):
 
 def inspect():
     start = monotonic()
+    trace = None
+    try:
+        HISTORY.parent.mkdir(mode=0o700,parents=True,exist_ok=True)
+        folder = HISTORY.parent/'flows'/uuid4().hex
+        folder.mkdir(mode=0o700,parents=True)
+        trace = flow.Trace(folder,precise=True)
+        meta = dict(id=folder.name,trigger='수동',selected=batch.PRIMARY,start=flow.now()/1000,
+                    started=batch.stamp(),running=True)
+        flow.save(folder/'run.json',meta)
+    except OSError:
+        trace = None
     record = dict(started=datetime.now().astimezone().isoformat(timespec="seconds"),
                   success=False, conditions=None, notices=None, rechecks=None, error="")
     label = "작업 폴더 준비"
@@ -82,6 +94,9 @@ def inspect():
     failure = ""
     env = {k: v for k, v in os.environ.items() if not k.startswith(("DISCLOSURE_MAIL_", "DISCLOSURE_SMTP_"))}
     env.pop("DISCLOSURE_FIXTURE", None)
+    env.pop('DISCLOSURE_TRACE',None)
+    if trace:
+        env['DISCLOSURE_TRACE'] = str(trace.folder)
     env["PATH"] = str(Path.home() / ".dotnet") + ":" + env["PATH"] + ":/opt/homebrew/bin:/usr/local/bin"
     env["NODE_PATH"] = str(ROOT / "automation/node_modules")
     try:
@@ -103,6 +118,8 @@ def inspect():
             for label, command in commands:
                 with lock:
                     status["message"] = label
+                if trace and command[-1]!='--run':
+                    trace.begin('Build' if command[1]=='build' else 'Preview')
                 with subprocess.Popen(command, cwd=work, env=env, stdout=subprocess.PIPE,
                                       stderr=subprocess.STDOUT, text=True, errors="replace") as process:
                     for line in process.stdout:
@@ -121,10 +138,14 @@ def inspect():
                     if process.wait():
                         failure = f"{failure or label} (종료 코드 {process.returncode})"
                         raise RuntimeError(failure)
+                if trace:
+                    trace.finish()
                 if command[-1] == "--run":
                     record.update(conditions=count_rows(work / "comparison.csv"),
                                   notices=count_rows(work / "report.csv"),
                                   rechecks=count_rows(work / "recheck.csv"))
+            if trace:
+                trace.begin('Publish')
             label = "결과 파일 확인"
             result = {key: (work / path).read_bytes() for key, (path, _) in outputs.items()}
             label = "상담 안내 구성"
@@ -160,6 +181,16 @@ def inspect():
         with lock:
             status["log"].append(str(error))
     record["duration_ms"] = round((monotonic() - start) * 1000)
+    if trace:
+        try:
+            trace.finish(record['error'])
+            meta.update(running=False,completed=batch.stamp(),duration=record['duration_ms']/1000,
+                        state='완료' if record['success'] else '실패',
+                        errors=[record['error']] if record['error'] else [],
+                        **{k:record[k] for k in ('conditions','notices','rechecks')})
+            flow.save(trace.folder/'run.json',meta)
+        except OSError:
+            warning = "단계 기록 저장 실패"
     try:
         history(record)
     except (OSError, sqlite3.Error):
@@ -254,6 +285,11 @@ class Handler(BaseHTTPRequestHandler):
             return self.reply(200, (ROOT / "service/index.html").read_bytes(), "text/html; charset=utf-8")
         if self.path == "/api/products":
             return self.reply(200, json.dumps(batch.products()).encode())
+        match = re.fullmatch(r'/api/flow(?:/([a-f0-9]{32}))?',self.path)
+        if match:
+            view = flow.snapshot(batch.STORE,HISTORY,batch.status(),match[1],status['running'])
+            view['busy'] |= status['running'] or status['delivery']=='sending'
+            return self.reply(200,json.dumps(view).encode())
         if self.path == '/api/operations':
             return self.reply(200,json.dumps(batch.status()).encode())
         match = re.fullmatch(r'/api/deposits/(\d{10})(/desk)?',self.path)
@@ -292,7 +328,7 @@ class Handler(BaseHTTPRequestHandler):
                 if file.is_file():
                     lines = file.read_text(errors='replace').splitlines()[-300:]
             return self.reply(200,json.dumps(lines).encode())
-        if self.path in ("/desk.css", "/desk.js"):
+        if self.path in ("/desk.css", "/desk.js", "/flow.js", "/flow.css"):
             mime = "text/css" if self.path.endswith(".css") else "text/javascript"
             return self.reply(200, (ROOT / "service" / self.path[1:]).read_bytes(), mime + "; charset=utf-8")
         if self.path == "/api/history":
@@ -320,21 +356,26 @@ class Handler(BaseHTTPRequestHandler):
         return self.reply(404) if body is None else self.reply(200, body, mime)
 
     def do_POST(self):
-        if (self.path not in ("/api/run", "/api/send", "/api/deposits") or not self.trusted() or
+        if (self.path not in ("/api/run", "/api/send", "/api/deposits", "/api/deposits/all") or not self.trusted() or
                 self.headers.get("Origin") != ORIGIN or self.headers.get("X-Run") != "1"):
             return self.reply(403)
         if self.path == "/api/send":
             return self.reply(deliver(self.headers.get("X-Inspection")), b'{}')
-        if self.path == '/api/deposits':
+        if self.path in ('/api/deposits','/api/deposits/all'):
+            all_products = self.path.endswith('/all')
             number = self.headers.get('X-Product','')
-            if number not in {p['id'] for p in batch.products() if p['group']=='예금'}:
+            if all_products and number:
+                return self.reply(400)
+            if not all_products and number not in {p['id'] for p in batch.products() if p['group']=='예금'}:
                 return self.reply(400)
             with lock:
                 current = batch.status().get('active')
-                if status['running'] or (current and not current.get('interrupted')):
+                if status['running'] or status['delivery']=='sending' or (current and not current.get('interrupted')):
                     return self.reply(409)
-                threading.Thread(target=batch.execute,args=('수동',number),daemon=True).start()
-            return self.reply(202,b'{}')
+                run = batch.submit(number)
+                if not run:
+                    return self.reply(409)
+            return self.reply(202,json.dumps({'id':run}).encode())
         with lock:
             current = batch.status().get('active')
             if status["running"] or status["delivery"] == "sending" or (current and not current.get('interrupted')):

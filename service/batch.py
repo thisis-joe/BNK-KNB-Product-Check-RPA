@@ -8,9 +8,15 @@ import shutil
 import subprocess
 import sys
 import time
+import threading
 from datetime import datetime, timezone, timedelta
 from pathlib import Path
 from uuid import uuid4
+
+if __package__:
+    from . import flow
+else:
+    import flow
 
 ROOT = Path(__file__).resolve().parents[1]
 STORE = ROOT / '.local/deposits'
@@ -172,9 +178,27 @@ def desk(folder,number):
                 audit=dict(products=rows,images=images,documents=docs,errors=audit['errors']))
 
 
-def execute(trigger,selected=''):
+def submit(selected=''):
+    # The request owns the cross-process lock until the worker has adopted it.
     STORE.mkdir(mode=0o700,parents=True,exist_ok=True)
-    with (STORE/'lock').open('a') as lock:
+    ticket = (STORE/'lock').open('a')
+    try:
+        fcntl.flock(ticket,fcntl.LOCK_EX|fcntl.LOCK_NB)
+    except BlockingIOError:
+        ticket.close()
+        return None
+    run = uuid4().hex
+    try:
+        threading.Thread(target=execute,args=('수동',selected,ticket,run),daemon=True).start()
+    except Exception:
+        ticket.close()
+        raise
+    return run
+
+
+def execute(trigger,selected='',ticket=None,run=None):
+    STORE.mkdir(mode=0o700,parents=True,exist_ok=True)
+    with ticket or (STORE/'lock').open('a') as lock:
         try:
             fcntl.flock(lock,fcntl.LOCK_EX|fcntl.LOCK_NB)
         except BlockingIOError:
@@ -187,25 +211,29 @@ def execute(trigger,selected=''):
         if trigger=='정기' and scheduled.get('started','')[:10]==stamp()[:10] and scheduled.get('state')=='완료':
             print('오늘 정기 점검 완료 · 중복 실행 생략')
             return 0
-        folder = STORE/uuid4().hex
+        folder = STORE/(run or uuid4().hex)
         folder.mkdir(mode=0o700)
         meta = dict(id=folder.name,trigger=trigger,selected=selected,start=time.time(),started=stamp())
         save(STORE/'active.json',meta)
         env = {k:v for k,v in os.environ.items() if not k.startswith(('DISCLOSURE_', 'DEPOSIT_'))}
-        env.update(DEPOSIT_RUN=str(folder),DEPOSIT_ID=selected,PATH=str(Path.home()/'.dotnet')+':'+env['PATH']+':/opt/homebrew/bin:/usr/local/bin')
+        env.update(DISCLOSURE_TRACE=str(folder),DEPOSIT_RUN=str(folder),DEPOSIT_ID=selected,PATH=str(Path.home()/'.dotnet')+':'+env['PATH']+':/opt/homebrew/bin:/usr/local/bin')
         stage = '저장 공간 확인'
         try:
+            trace = flow.Trace(folder)
             if shutil.disk_usage(STORE).free < 1024**3:
                 raise OSError('저장 공간 부족')
             with (folder/'run.log').open('w') as log:
                 for stage,cmd in [('UiPath 빌드',['dotnet','build','tests/Verify.csproj','--verbosity','quiet']),
                                   ('공시 점검',['dotnet','tests/bin/Debug/net8.0/Verify.dll','--deposits'])]:
                     save(folder/'progress.json',dict(step=stage))
-                    subprocess.run(cmd,cwd=ROOT,env=env,stdout=log,stderr=subprocess.STDOUT,check=True,timeout=6400)
+                    with trace.phase('Build' if cmd[1]=='build' else None):
+                        subprocess.run(cmd,cwd=ROOT,env=env,stdout=log,stderr=subprocess.STDOUT,check=True,timeout=6400)
             stage = '결과 보관'
-            publish(folder,meta)
+            with trace.phase('Publish'):
+                publish(folder,meta)
         except Exception as exc:
-            step = read(folder/'progress.json',{}).get('step',stage) if stage=='공시 점검' else stage
+            failed = next((r for r in reversed(flow.events(folder)) if r['state']=='failed'),None)
+            step = failed['key'] if failed else stage
             meta.update(state='실패',errors=[f'{step} 실패 · {type(exc).__name__}'],completed=stamp())
             record(folder,meta)
         finally:
