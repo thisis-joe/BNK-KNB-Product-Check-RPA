@@ -223,6 +223,16 @@
       <InArgument x:TypeArguments="x:String">[report]</InArgument>
       <InArgument x:TypeArguments="st:Encoding">[System.Text.Encoding.UTF8]</InArgument>
     </InvokeMethod>
-    <WriteLine DisplayName="완료 로그" Text="[&quot;report.csv 저장 완료 &quot; &amp; (i-1).ToString() &amp; &quot;건&quot;]"/>
+    <Assign DisplayName="로컬 RAG 실행">
+      <Assign.To><OutArgument x:TypeArguments="proc:Process">[helper]</OutArgument></Assign.To>
+      <Assign.Value><InArgument x:TypeArguments="proc:Process">[System.Diagnostics.Process.Start("/usr/bin/swift", "RAG.swift")]</InArgument></Assign.Value>
+    </Assign>
+    <InvokeMethod DisplayName="RAG 종료 대기" MethodName="WaitForExit">
+      <InvokeMethod.TargetObject><InArgument x:TypeArguments="proc:Process">[helper]</InArgument></InvokeMethod.TargetObject>
+    </InvokeMethod>
+    <If DisplayName="RAG 오류 확인" Condition="[helper.ExitCode &lt;&gt; 0]">
+      <If.Then><Throw Exception="[New System.IO.IOException(&quot;RAG 실행 실패&quot;)]"/></If.Then>
+    </If>
+    <WriteLine DisplayName="완료 로그" Text="[&quot;report.csv 및 review.md 저장 완료 &quot; &amp; (i-1).ToString() &amp; &quot;건&quot;]"/>
   </Sequence>
 </Activity>
