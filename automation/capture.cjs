@@ -17,7 +17,7 @@ function download(url) {
     '--max-filesize','15000000','--',String(url)], {maxBuffer:15000000});
 }
 
-async function candidates(page, html, primary, saved) {
+async function listingRows(page, html) {
   // Parse the public listing without running its scripts.
   const listing = await page.evaluate(source => {
     const doc = new DOMParser().parseFromString(source,'text/html');
@@ -30,6 +30,11 @@ async function candidates(page, html, primary, saved) {
   },html);
   if (!listing.entries.length || Number(listing.count) !== listing.entries.length)
     throw Error('공식 예금 목록 건수 확인 실패');
+  return listing.entries;
+}
+
+async function candidates(page, html, primary, saved) {
+  const listing = {entries: await listingRows(page,html)};
   const numbers = new Set([primary, ...product.archivedNumbers]);
   for (const row of [...listing.entries, ...saved.filter(p => p.group === '예금')]) {
     if (normalize(row.name) === normalize(product.name)) numbers.add(row.id);
@@ -38,7 +43,7 @@ async function candidates(page, html, primary, saved) {
   return [...numbers];
 }
 
-async function capture(browser, dir, id, primary, documents) {
+async function capture(browser, dir, id, primary, documents, deposit) {
   const url = new URL(home);
   url.searchParams.set('fnc_prd_no', id);
   const bytes = id === primary ? fs.readFileSync('data/home.html') : download(url);
@@ -51,7 +56,7 @@ async function capture(browser, dir, id, primary, documents) {
     await page.route(url.href, route => route.fulfill({body:bytes,contentType:'text/html; charset=utf-8'}));
     await page.goto(url.href,{waitUntil:'domcontentloaded'});
     const title = await page.locator('.prod-detail h2.lead').innerText();
-    if (normalize(title) !== normalize(product.name) || await page.locator('input#FNC_PRD_NO').inputValue() !== id)
+    if (normalize(title) !== normalize(deposit?.name || product.name) || await page.locator('input#FNC_PRD_NO').inputValue() !== id)
       throw Error('상품명 또는 상품번호 불일치');
     const result = {id,url:url.href,title,htmlHash:digest(bytes),captured:new Date().toISOString(),shots:{},files:{}};
     async function shot(name, element) {
@@ -62,8 +67,11 @@ async function capture(browser, dir, id, primary, documents) {
     await page.evaluate(() => document.fonts.ready);
     const top = page.locator('.prod-detail');
     const amounts = bytes.toString().match(/class="num roll-num">([\d.]+)<[\s\S]*?id="calc2_maxIrt">([\d.]+)</);
-    if (!amounts) throw Error('상단 금리 미확인');
-    await page.waitForFunction(([base,max]) => {
+    if (!amounts && !deposit) throw Error('상단 금리 미확인');
+    if (deposit) {
+      // Wait for the bank’s rolling counters to finish before taking the screenshot.
+      await page.waitForTimeout(1200);
+    } else await page.waitForFunction(([base,max]) => {
       const text = document.querySelector('.prod-detail').innerText.replace(/\s/g,'');
       return text.includes('기본'+base+'%') && text.includes('연최고'+max+'%');
     },amounts.slice(1));
@@ -74,6 +82,7 @@ async function capture(browser, dir, id, primary, documents) {
     for (const [section,name] of [[2,'rates'],[1,'info'],[7,'history'],[3,'links']]) {
       const trigger = page.locator('main div#acc'+section);
       const panel = page.locator('main #sect'+section);
+      if (deposit && (!await trigger.isVisible() || !await panel.count())) continue;
       if (!await panel.isVisible()) await trigger.click();
       await panel.waitFor({state:'visible'});
       await page.waitForFunction(n => {
@@ -81,10 +90,11 @@ async function capture(browser, dir, id, primary, documents) {
         return el.clientHeight > 0 && el.clientHeight >= el.scrollHeight - 1;
       },section);
       await shot(name,panel);
-      if (name === 'rates' || name === 'history') result[name] = await panel.innerText();
+      if (deposit || name === 'rates' || name === 'history') result[name] = await panel.innerText();
     }
     const links = await page.locator('main #sect3 a').evaluateAll(nodes =>
       nodes.map(a => ({name:a.textContent,action:a.getAttribute('onclick')})));
+    if (deposit) return {...result,links};
     for (const [type,suffix] of [['description','상품설명서'],['terms','특약']]) {
       const matches = links.filter(a => normalize(a.name) === normalize(product.name+suffix));
       const serial = matches.length === 1 && matches[0].action?.match(/fileDown2\(['"](\d+)['"],\s*['"]19['"]\)/)?.[1];
@@ -132,4 +142,4 @@ async function collect(dir) {
   } finally { await browser.close(); }
 }
 if (require.main === module) collect(process.argv[2]).catch(e => { console.error(e); process.exitCode=1; });
-module.exports = {candidates};
+module.exports = {candidates, listingRows, capture, catalog, normalize, download, digest, attachment, home};

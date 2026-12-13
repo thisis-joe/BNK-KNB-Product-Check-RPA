@@ -12,6 +12,9 @@ public sealed class RateStage : CodeActivity
     protected override void Execute(CodeActivityContext context)
     {
         var (command, script, seconds) = Stage switch {
+            "DepositCapture" => ("node", "deposits.cjs", 3600),
+            "DepositDocuments" => ("/usr/bin/swift", "documents.swift", 2400),
+            "DepositAudit" => ("/usr/bin/python3", "deposits.py", 120),
             "Capture" => ("node", "capture.cjs", 300),
             "Documents" => ("/usr/bin/swift", "documents.swift", 120),
             "Audit" => ("/usr/bin/python3", "audit.py", 30),
