@@ -18,50 +18,97 @@ async function read(path) {
 }
 function showProduct() {
   const available = productId === enabledProduct;
+  $('alert').hidden = !available || !$('alert').textContent;
   $('intro').hidden = !available || !!desk;
   $('desk').hidden = !available || !desk;
   $('other').hidden = available;
 }
+const searchKey = value => value.replace(/\s/g, '').toLowerCase();
+
+function productOption(product, query, index) {
+  const option = document.createElement('div');
+  option.id = 'product-' + index;
+  option.dataset.id = product.id;
+  option.setAttribute('role', 'option');
+  option.setAttribute('aria-selected', String(product.id === productId));
+  const name = document.createElement('span');
+  if (query) {
+    const key = product.key;
+    // Map compact search positions back to the original spelling and spaces.
+    const offsets = Array.from(product.name.matchAll(/\S/g), match => match.index);
+    let start = 0;
+    for (let at = key.indexOf(query); at !== -1; at = key.indexOf(query, at + query.length)) {
+      const end = offsets[at + query.length - 1] + 1;
+      const match = document.createElement('strong');
+      match.textContent = product.name.slice(offsets[at], end);
+      name.append(product.name.slice(start, offsets[at]), match);
+      start = end;
+    }
+    name.append(product.name.slice(start));
+  } else {
+    name.textContent = product.name;
+  }
+  const group = document.createElement('small');
+  group.textContent = product.group;
+  option.append(name, group);
+  if (product.id === enabledProduct) {
+    const badge = document.createElement('span');
+    badge.className = 'tag';
+    badge.textContent = '자동 점검';
+    option.append(badge);
+  }
+  return option;
+}
+
 async function loadProducts() {
-  const picker = $('product'), search = $('find');
+  const search = $('find'), group = $('productGroup'), list = $('product');
+  const popup = $('productPopup'), toggle = $('toggleSearch'), clear = $('clearSearch');
   try {
     const products = await read('/api/products');
-    const byId = new Map(products.map(p => [p.id, p]));
+    const byId = new Map(products.map(p => [p.id, {...p, key:searchKey(p.name)}]));
     if (!byId.has(enabledProduct) || byId.size !== products.length) throw Error();
-    const normalize = s => s.toLowerCase().replace(/\s/g, '');
-    function list() {
-      const query = normalize(search.value);
-      const groups = new Map();
-      let count = 0;
-      for (const product of products) {
-        if (!normalize(product.group + product.name + product.id).includes(query)) continue;
-        if (!groups.has(product.group)) {
-          const group = document.createElement('optgroup');
-          group.label = product.group;
-          groups.set(product.group, group);
-        }
-        const suffix = product.id === enabledProduct ? ' · 자동 점검' : '';
-        groups.get(product.group).append(new Option(product.name + suffix, product.id));
-        count++;
+    for (const value of new Set(products.map(p => p.group))) group.add(new Option(value, value));
+    let cursor = null;
+    function highlight(option) {
+      cursor?.classList.remove('focused');
+      cursor = option;
+      if (cursor) {
+        cursor.classList.add('focused');
+        search.setAttribute('aria-activedescendant', cursor.id);
+        cursor.scrollIntoView({block:'nearest'});
+      } else {
+        search.removeAttribute('aria-activedescendant');
       }
-      picker.replaceChildren(...groups.values());
-      picker.value = productId;
-      if (picker.selectedIndex < 0) {
-        const hint = new Option(count ? '검색 결과에서 선택하세요' : '검색 결과 없음', '');
-        hint.disabled = true;
-        picker.prepend(hint);
-        picker.value = '';
+    }
+    function expand(open) {
+      popup.hidden = !open;
+      search.setAttribute('aria-expanded', String(open));
+      toggle.setAttribute('aria-label', open ? '상품 목록 닫기' : '상품 목록 열기');
+      if (!open) highlight(null);
+    }
+    function render() {
+      highlight(null);
+      const query = searchKey(search.value);
+      const options = [];
+      const category = group.value;
+      for (const product of byId.values()) {
+        if (category && product.group !== category) continue;
+        if (product.key.includes(query)) options.push(productOption(product, query, options.length));
       }
-      picker.disabled = !count;
-      text('count', (query ? '검색 ' : '전체 ') + count + '개');
+      list.replaceChildren(...options);
+      list.scrollTop = 0;
+      $('emptySearch').hidden = options.length > 0;
+      clear.hidden = !search.value;
+      text('count', (query || group.value ? '검색 ' : '전체 ') + options.length.toLocaleString('ko-KR') + '개');
     }
     function choose(id) {
       const product = byId.get(id);
       if (!product) return;
       if (mail.open) mail.close();
       productId = id;
-      search.value = '';
-      list();
+      list.querySelector('[aria-selected=true]')?.setAttribute('aria-selected', 'false');
+      list.querySelector(`[data-id="${CSS.escape(id)}"]`)?.setAttribute('aria-selected', 'true');
+      expand(false);
       if (id !== enabledProduct) {
         text('category', product.group);
         text('productName', product.name);
@@ -71,18 +118,62 @@ async function loadProducts() {
       }
       showProduct();
     }
-    search.disabled = false;
-    search.oninput = list;
-    picker.onchange = () => choose(picker.value);
-    $('back').onclick = () => { choose(enabledProduct); picker.focus(); };
-    list();
+    search.onclick = () => expand(true);
+    function updateResults() {
+      expand(true);
+      render();
+    }
+    search.oninput = group.onchange = updateResults;
+    group.onpointerdown = () => expand(false);
+    clear.onclick = () => {
+      search.value = '';
+      search.focus();
+      updateResults();
+    };
+    toggle.onclick = () => {
+      search.focus();
+      expand(popup.hidden);
+    };
+    search.onkeydown = event => {
+      if (event.isComposing || event.keyCode === 229) return;
+      const down = event.key === 'ArrowDown';
+      if (down || event.key === 'ArrowUp') {
+        event.preventDefault();
+        expand(true);
+        const next = down ? cursor?.nextElementSibling : cursor?.previousElementSibling;
+        highlight(next || cursor || (down ? list.firstElementChild : list.lastElementChild));
+      } else if (event.key === 'Enter' && !popup.hidden) {
+        event.preventDefault();
+        const option = cursor || list.firstElementChild;
+        if (option) choose(option.dataset.id);
+      }
+    };
+    const picker = search.closest('.picker');
+    picker.onkeydown = event => {
+      if (!event.isComposing && (event.key === 'Escape' || event.key === 'Tab')) expand(false);
+    };
+    picker.onfocusout = event => {
+      if (!picker.contains(event.relatedTarget)) expand(false);
+    };
+    document.addEventListener('pointerdown', event => {
+      if (!picker.contains(event.target)) expand(false);
+    });
+    // Keep focus on the input until the option click is handled.
+    popup.onmousedown = toggle.onmousedown = clear.onmousedown = event => event.preventDefault();
+    list.onclick = event => {
+      const option = event.target.closest('[role=option]');
+      if (option) choose(option.dataset.id);
+    };
+    $('back').onclick = () => { choose(enabledProduct); search.focus(); };
+    render();
+    search.disabled = group.disabled = toggle.disabled = false;
   } catch {
     text('count', '상품 목록을 불러오지 못했습니다.');
   }
 }
 function alertUser(value) {
   text('alert', value);
-  $('alert').hidden = !value;
+  $('alert').hidden = productId !== enabledProduct || !value;
 }
 let page = 1, zoom = 100;
 function position() {

@@ -18,6 +18,8 @@
     <symbol id="chat" viewBox="0 0 24 24"><path d="M7 18h-2a3 3 0 0 1-3-3V6a3 3 0 0 1 3-3h14a3 3 0 0 1 3 3v9a3 3 0 0 1-3 3h-7l-5 4zM7 9h10M7 13h6"/></symbol>
     <symbol id="duplicate" viewBox="0 0 24 24"><rect x="8" y="8" width="13" height="13" rx="2"/><path d="M16 5V4a1 1 0 0 0-1-1H5a2 2 0 0 0-2 2v10a1 1 0 0 0 1 1h1"/></symbol>
     <symbol id="close" viewBox="0 0 24 24"><path d="m6 6 12 12M6 18 18 6"/></symbol>
+    <symbol id="searchIcon" viewBox="0 0 24 24"><circle cx="10" cy="10" r="7"/><path d="m15 15 6 6"/></symbol>
+    <symbol id="chevron" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></symbol>
     <symbol id="arrow" viewBox="0 0 24 24"><path d="M5 12h14m-6-6 6 6-6 6"/></symbol>
     <symbol id="compare" viewBox="0 0 24 24"><path d="M3 8h17l-4-4m5 12H4l4 4"/></symbol>
   </defs>
@@ -32,11 +34,23 @@
 <main class="wrap">
   <p id="alert" role="alert" hidden></p>
   <div class="picker">
-    <label for="product">상품 선택</label>
-    <input type="search" id="find" placeholder="상품명·상품군 검색" aria-label="상품명 또는 상품군 검색" disabled>
-    <select id="product" disabled>
-      <option value="0000211861">경남은행 다시 ON 정기예금</option>
+    <label for="find">상품 선택</label>
+    <select id="productGroup" aria-label="상품군" disabled>
+      <option value="">전체 상품군</option>
     </select>
+    <div class="productSearch">
+      <svg aria-hidden="true"><use href="#searchIcon"/></svg>
+      <input id="find" role="combobox" placeholder="상품명 검색" autocomplete="off" spellcheck="false"
+        aria-autocomplete="list" aria-controls="product" aria-expanded="false" aria-describedby="count" disabled>
+      <button id="clearSearch" aria-label="검색어 지우기" hidden><svg aria-hidden="true"><use href="#close"/></svg></button>
+      <button id="toggleSearch" aria-label="상품 목록 열기" aria-controls="product" tabindex="-1" disabled>
+        <svg aria-hidden="true"><use href="#chevron"/></svg>
+      </button>
+      <div id="productPopup" hidden>
+        <div id="product" role="listbox" aria-label="상품 검색 결과"></div>
+        <p id="emptySearch" hidden>검색 결과가 없습니다. 상품명이나 상품군을 변경해 보세요.</p>
+      </div>
+    </div>
     <span id="count" role="status"></span>
   </div>
   <section class="panel" id="other" aria-live="polite" hidden>
