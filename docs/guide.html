@@ -1,0 +1,151 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>DisclosureCheck · 프로젝트 안내</title>
+<style>
+*{box-sizing:border-box}
+body{margin:auto;max-width:960px;padding:0 5% 50px;color:#162e3b;background:#fafbf8;font:16px/1.65 system-ui,sans-serif;word-break:keep-all;overflow-wrap:anywhere}
+header,nav,.switch{display:flex;align-items:center;flex-wrap:wrap;gap:12px}
+header{justify-content:space-between;padding:18px 0;border-bottom:2px solid}
+strong,a,h2{color:#00695e}
+a{text-underline-offset:4px}
+.switch{gap:0}
+button{font:inherit;font-size:14px;padding:6px 13px;cursor:pointer;background:white;color:inherit;border:1px solid #00695e}
+button[aria-pressed=true]{background:#00695e;color:white}
+h1,h2,h3{line-height:1.28;letter-spacing:-.03em}
+h1{font-size:clamp(30px,5vw,49px);margin:12px 0}
+h2{margin:0 0 20px}
+section,footer{margin-top:38px;padding-top:24px;border-top:1px solid #b6c8c7}
+.monitor{background:#123443;color:white;border-radius:12px;margin:25px 0 18px;padding:22px;display:grid;grid-template-columns:repeat(3,1fr);gap:10px}
+.monitor b{display:block;color:#78e7cd;font-size:32px}
+nav{gap:22px}
+small,footer{font-size:14px;color:#465d67}
+table{border-collapse:collapse;width:100%;text-align:left;font-variant-numeric:tabular-nums}
+th,td{padding:11px 8px;border-bottom:1px solid #d5dede}
+thead{background:#e1efeb}
+tbody th{font-weight:500}
+aside{padding:14px 18px;background:#fff2d9;border-left:4px solid #af6300;margin:18px 0}
+li{padding:6px 0}
+ol{padding-left:27px}
+.flow li>a:first-child{display:inline-block;min-width:136px;font-weight:bold}
+code,pre{font-size:.92em}
+pre{padding:16px;background:#e1efeb;white-space:pre-wrap;word-break:break-all}
+html[lang=ko] [lang=en],html[lang=en] [lang=ko]{display:none}
+@media(max-width:600px){
+body{font-size:15px}
+nav{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+table,.monitor{font-size:13px}
+.monitor{padding:14px}
+th,td{padding:9px 3px}
+.flow li>a:first-child{display:block}
+}
+@media print{header .switch,nav{display:none}section{margin-top:15px}tr,li,aside,pre,h2,h3{break-inside:avoid}h2,h3{break-after:avoid}.monitor,.monitor b{color:#123443}}
+</style>
+</head>
+<body>
+<header>
+<b>DisclosureCheck</b>
+<div class="switch">
+<button lang="ko-KR" aria-pressed="true" data-code="ko">한국어</button>
+<button lang="en-US" aria-pressed="false" data-code="en">English</button>
+</div>
+</header>
+<main>
+<p><small>2026-12-13　/　BNK경남은행 다시 ON 정기예금</small></p>
+<h1><span lang="ko">정기예금 설명서에서 무엇을 확인할까?</span><span lang="en">Which items need a manual check?</span></h1>
+<p><span lang="ko">DisclosureCheck는 은행 홈페이지와 상품설명서의 거래 조건을 비교합니다. 설명서에서 안내 문구를 찾아 담당자가 먼저 확인할 항목을 모읍니다.</span><span lang="en">DisclosureCheck compares the terms on the bank website with the terms in the product PDF. It finds disclosure text in the PDF. It lists the items that you must check first.</span></p>
+<p><span lang="ko">이 macOS 실습은 한 상품의 홈페이지 구조와 2026년 8월 6일자 설명서 4쪽에 맞춰져 있습니다.</span><span lang="en">This macOS example uses one product and a specific web page layout. The PDF has four pages. Its date is 6 August 2026.</span></p>
+<div class="monitor">
+<div><b>7</b><span lang="ko">거래 조건</span><span lang="en">Terms</span></div>
+<div><b>10</b><span lang="ko">안내 항목</span><span lang="en">Disclosures</span></div>
+<div><b>6</b><span lang="ko">재검토 대상</span><span lang="en">Manual checks</span></div>
+</div>
+<nav><a href="#terms">01 <span lang="ko">조건 비교</span><span lang="en">Terms</span></a><a href="#text">02 <span lang="ko">안내 검색</span><span lang="en">Text search</span></a><a href="#flow">03 <span lang="ko">처리 순서</span><span lang="en">Workflow</span></a><a href="#run">04 <span lang="ko">실행</span><span lang="en">Run</span></a></nav>
+<section id="terms">
+<h2>01　<span lang="ko">금리 4건을 모두 확인하는 이유</span><span lang="en">Why check all four rates?</span></h2>
+<p><span lang="ko">홈페이지 금리표 조회일은 2026년 12월 13일입니다. 설명서 작성일과 다르고 홈페이지 상단 금리의 적용일은 알 수 없습니다. 아래 수치는 실행 당시의 기록입니다.</span><span lang="en">The website rate table shows a query date of 13 December 2026. The PDF has an earlier date. The start date for the rate at the top of the page is unknown. These values come from the saved run.</span></p>
+<table>
+<thead><tr><th><span lang="ko">항목</span><span lang="en">Item</span></th><th><span lang="ko">홈페이지</span><span lang="en">Website</span></th><th>PDF p. 1</th><th><span lang="ko">결과</span><span lang="en">Result</span></th></tr></thead>
+<tbody>
+<tr><th><span lang="ko">가입기간</span><span lang="en">Term</span></th><td><span lang="ko">12개월</span><span lang="en">12 months</span></td><td><span lang="ko">12개월</span><span lang="en">12 months</span></td><td><span lang="ko">일치</span><span lang="en">Match</span></td></tr>
+<tr><th><span lang="ko">최소 금액</span><span lang="en">Minimum</span></th><td><span lang="ko">100만원</span><span lang="en">KRW 1 million</span></td><td><span lang="ko">100만원</span><span lang="en">KRW 1 million</span></td><td><span lang="ko">일치</span><span lang="en">Match</span></td></tr>
+<tr><th><span lang="ko">최대 금액</span><span lang="en">Maximum</span></th><td><span lang="ko">50억원</span><span lang="en">KRW 5 billion</span></td><td><span lang="ko">50억원</span><span lang="en">KRW 5 billion</span></td><td><span lang="ko">일치</span><span lang="en">Match</span></td></tr>
+<tr><th><span lang="ko">상단 기본금리</span><span lang="en">Base rate at top</span></th><td>2.00%</td><td>2.3%</td><td><span lang="ko">차이</span><span lang="en">Different</span></td></tr>
+<tr><th><span lang="ko">표의 약정금리</span><span lang="en">Contract rate in table</span></th><td>2.30%</td><td>2.3%</td><td><span lang="ko">명칭 확인</span><span lang="en">Check labels</span></td></tr>
+<tr><th><span lang="ko">최고금리</span><span lang="en">Maximum rate</span></th><td>3.45%</td><td>3.60%</td><td><span lang="ko">차이</span><span lang="en">Different</span></td></tr>
+<tr><th><span lang="ko">거래감사 우대금리</span><span lang="en">Bonus rate</span></th><td>1.45%</td><td>1.30%</td><td><span lang="ko">차이</span><span lang="en">Different</span></td></tr>
+</tbody></table>
+<aside><span lang="ko">2.30%와 2.3%는 같은 수치입니다. 홈페이지 표는 만기지급식 약정금리로, 설명서는 기본이율로 표기합니다. 두 명칭의 의미와 적용일을 확인하세요.</span><span lang="en">The values 2.30% and 2.3% are equal. The table gives the contract rate for payment at maturity. The PDF gives the base rate. Check the meaning of each label. Check the applicable dates.</span></aside>
+<p><span lang="ko">설명서는 가입일에 고시한 기본이율을 적용하며 중도해지 시 우대이율을 제외한다고 설명합니다. 표시값만으로 오류 여부나 현재 적용금리를 판단할 수 없습니다.</span><span lang="en">The PDF specifies the base rate for the day the account opens. It excludes the bonus for early closure. The values alone cannot show an error or the current rate.</span></p>
+<a href="../evidence/conditions.csv"><span lang="ko">홈페이지와 설명서 발췌 대조</span><span lang="en">Compare the source extracts</span> ↗ CSV</a>
+</section>
+<section id="text">
+<h2>02　<span lang="ko">본문에서만 찾은 안내 2건</span><span lang="en">Two items found only in PDF text</span></h2>
+<p><span lang="ko">PDFKit은 문서에 저장된 문자를 읽습니다. Vision은 각 쪽의 이미지에서 문자를 인식합니다(OCR). 두 방식이 같은 쪽에서 검색어를 찾은 항목은 10개 중 8개입니다.</span><span lang="en">PDFKit reads the text in the file. Vision uses optical character recognition (OCR) to read each page image. For eight of the ten items, both methods found the terms on the same page.</span></p>
+<table>
+<thead><tr><th><span lang="ko">검색 항목</span><span lang="en">Search item</span></th><th><span lang="ko">본문 쪽</span><span lang="en">PDF page</span></th><th><span lang="ko">OCR 쪽</span><span lang="en">OCR page</span></th></tr></thead>
+<tbody>
+<tr><th><span lang="ko">가입기간</span><span lang="en">Term</span></th><td>1</td><td>1</td></tr>
+<tr><th><span lang="ko">우대이율 조건</span><span lang="en">Bonus conditions</span></th><td>1</td><td>0</td></tr>
+<tr><th><span lang="ko">중도해지 산식</span><span lang="en">Formula for early closure</span></th><td>2</td><td>0</td></tr>
+</tbody></table>
+<p><span lang="ko">0은 해당 방식으로 검색어를 찾지 못했다는 뜻입니다. 설명서 1쪽에서 우대 조건을, 2쪽에서 산식을 확인하세요. 같은 쪽에서 찾은 경우에도 내용의 완전성과 법적 적합성은 별도로 검토해야 합니다.</span><span lang="en">Zero means that the search found no match. Check the bonus conditions on page 1. Check the formula on page 2. A page match does not prove that the text is complete or meets legal requirements.</span></p>
+<aside><b><span lang="ko">재검토 6건 = 금리 4건 + OCR 재검토 2건</span><span lang="en">6 manual checks = 4 rates + 2 OCR checks</span></b><br>
+<span lang="ko">두 항목은 근거가 부족해 초안 생성을 건너뛰었습니다. 나머지 8개는 Apple Intelligence가 꺼져 있어 초안이 없습니다. 모델 비활성은 재검토 건수를 늘리지 않습니다.</span><span lang="en">The workflow skipped two drafts because the evidence was insufficient. Apple Intelligence was off. Thus, the model made no drafts for the other eight items. Model availability does not change the review count.</span></aside>
+<a href="../evidence/disclosures.csv"><span lang="ko">10개 항목의 쪽 번호 보기</span><span lang="en">See page numbers for all ten items</span> ↗ CSV</a>
+</section>
+<section id="flow">
+<h2>03　<span lang="ko">원본 수집부터 보고서까지</span><span lang="en">From source files to the report</span></h2>
+<p><a href="../Main.xaml">Main.xaml</a> <span lang="ko">은 설정을 확인하고 아래 순서로 모듈을 호출합니다. 오류가 나면 유형을 구분합니다.</span><span lang="en">checks the settings and calls these modules in sequence. It also classifies errors.</span></p>
+<ol class="flow">
+<li><a href="../workflows/Collect.xaml">Collect.xaml</a> <span lang="ko">공식 주소에서 HTML과 PDF를 받습니다. PDF의 SHA-256 해시를 승인된 값과 대조합니다.</span><span lang="en">The module gets the HTML and PDF from the bank. It checks the PDF against the approved SHA-256 value.</span></li>
+<li><a href="../workflows/Ocr.xaml">Ocr.xaml</a> <a href="../OCR.swift">OCR.swift</a> <span lang="ko">가 본문과 OCR 결과를 쪽별로 저장합니다.</span><span lang="en">saves the PDF text and the OCR text for each page.</span></li>
+<li><a href="../workflows/Search.xaml">Search.xaml</a> <span lang="ko">두 텍스트에서 체크리스트의 검색어를 따로 찾습니다. 한 쪽에서 최대 24줄을 한 구간으로 검사합니다.</span><span lang="en">The module searches each text separately. It examines up to 24 consecutive lines on one page for all required terms.</span></li>
+<li><a href="../workflows/Compare.xaml">Compare.xaml</a> <span lang="ko">홈페이지와 PDF 1쪽 본문을 대조합니다. 금액은 원 단위로 바꾸고 금리는 십진수로 비교합니다.</span><span lang="en">The module compares the website with the text on page 1. It converts amounts to won and compares rates as decimal numbers.</span></li>
+<li><a href="../workflows/Review.xaml">Review.xaml</a> <span lang="ko">검색된 쪽 번호를 비교하고 실습 기준의 질문과 출처를 확인합니다. 본문 발췌가 없으면 OCR을 사용합니다.</span><span lang="en">The module compares page numbers. It checks the question and source for each criterion. It uses OCR if no PDF text is available.</span></li>
+<li><a href="../workflows/Generate.xaml">Generate.xaml</a> <span lang="ko">기준과 발췌문이 있고 두 방식의 쪽 번호가 일치할 때만 기기 내 모델에 초안을 요청합니다. 초안은 판정에 쓰지 않습니다.</span><span lang="en">The local model needs a valid criterion, an extract and a page match to make a draft. Drafts do not affect the result.</span></li>
+<li><a href="../workflows/Report.xaml">Report.xaml</a> <span lang="ko">비교 결과와 발췌문을 보고서로 만들고 재검토 목록을 따로 저장합니다.</span><span lang="en">The module writes the results and extracts to the report. It saves a separate list for manual checks.</span></li>
+</ol>
+<a href="../data/checklist.csv"><span lang="ko">검색어</span><span lang="en">Search terms</span></a> · <a href="../data/criteria.md"><span lang="ko">실습 기준</span><span lang="en">Review criteria</span></a> · <a href="../RAG.swift"><span lang="ko">기기 내 초안 생성</span><span lang="en">Local drafts</span></a>
+</section>
+<section id="run">
+<h2>04　<span lang="ko">결과 확인과 실행 방법</span><span lang="en">How to check the results and run the project</span></h2>
+<p><span lang="ko">저장된 실행 로그에서 비교값과 검색 결과를 확인할 수 있습니다. 직접 실행하려면 macOS 26, Swift 개발 도구, .NET 8 SDK와 인터넷 연결이 필요합니다.</span><span lang="en">The saved log shows the values and search results. A new run requires macOS 26, Swift development tools, the .NET 8 SDK and internet access.</span></p>
+<a href="../evidence/run.txt"><span lang="ko">저장된 실행 로그 열기</span><span lang="en">Open the saved log</span> ↗</a>
+<h3><span lang="ko">새로 실행하기</span><span lang="en">Start a new run</span></h3>
+<p><span lang="ko">새 실행은 기존 결과 파일을 교체합니다. 프로젝트 루트에서 한 번에 한 작업만 실행하세요.</span><span lang="en">A new run replaces the output files. Run only one job at a time from the project directory.</span></p>
+<pre>export PATH="$HOME/.dotnet:$PATH"
+dotnet run --project tests/Verify.csproj -- --run</pre>
+<p><span lang="ko">완료 로그가 없으면 이전 파일이 남아 있을 수 있습니다. 실행 성공을 확인한 뒤 미리보기를 만드세요.</span><span lang="en">If the log has no completion message, old files can remain. After a successful run, make the preview.</span></p>
+<pre>swift preview/build.swift
+open preview.html</pre>
+<ol>
+<li><span lang="ko">미리보기에서 ‘검토 필요’를 선택하세요.</span><span lang="en">Select “검토 필요” in the preview.</span></li>
+<li><span lang="ko">재검토 목록을 원문과 대조하세요.</span><span lang="en">Compare the items in the list with the source documents.</span> <code>recheck.csv</code></li>
+<li><span lang="ko">통합 보고서에서 출처와 발췌를 확인하세요.</span><span lang="en">Check the sources and extracts in the report.</span> <code>review.md</code></li>
+</ol>
+<p><code>comparison.csv</code> — <span lang="ko">거래 조건</span><span lang="en">Terms</span>　<code>report.csv</code> — <span lang="ko">안내 검색</span><span lang="en">Disclosure search</span></p>
+<a href="../README.md"><span lang="ko">설치 환경과 예외 처리</span><span lang="en">Setup and error handling</span> ↗ README</a>
+</section>
+</main>
+<footer>
+<a href="https://www.asd-ste100.org/assets/files/ASD-STE100_ISSUE9.pdf">ASD-STE100 Issue 9 · PDF</a>
+<p><span lang="ko">영어판은 능동태, 짧은 문장, 문장당 한 가지 지시 원칙을 참고했습니다(규칙 3.6, 4.1, 5.1–5.3). 승인 어휘와 전체 규칙에 대한 정식 준수 검증은 하지 않았습니다. 한국어판은 이해를 돕는 번역입니다.</span><span lang="en">The English guide uses short sentences, active verbs and one instruction per sentence (rules 3.6, 4.1 and 5.1 to 5.3). It has no formal check against the full dictionary and all rules. The Korean translation helps readers understand the example.</span></p>
+</footer>
+<script>
+const buttons = document.querySelectorAll('[data-code]')
+for (const button of buttons) {
+  button.addEventListener('click', () => {
+    const language = button.dataset.code
+    document.documentElement.lang = language
+    document.title = language === 'ko' ? 'DisclosureCheck · 프로젝트 안내' : 'DisclosureCheck · Project guide'
+    for (const option of buttons) {
+      option.setAttribute('aria-pressed', String(option === button))
+    }
+  })
+}
+</script>
+</body>
+</html>
