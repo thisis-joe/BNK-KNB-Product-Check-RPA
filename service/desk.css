@@ -99,12 +99,7 @@ main{padding-block:22px}
 #list .tag{margin-left:auto}
 .tag.review{background:#fff0dc;color:var(--amber)}
 article{padding:18px 22px}
-.heading{gap:12px}
-.comparison{display:grid;grid-template-columns:1fr auto 1fr;align-items:center;text-align:center;background:var(--bg);border:1px solid var(--line);border-radius:12px;margin:12px 0;padding:10px 12px;gap:10px}
-.comparison span{font-size:14px;color:var(--sub)}
-.comparison strong{display:block;font-size:clamp(20px,2.2vw,28px);letter-spacing:-.03em;font-variant-numeric:tabular-nums}
-.comparison svg{width:24px;height:24px;color:var(--gold)}
-#delta{font-size:16px;color:var(--amber)}
+.heading{gap:12px;margin-bottom:10px}
 .why{display:flex;align-items:baseline;gap:4px 12px;flex-wrap:wrap}
 .why h3{font-size:15px}
 #why{font-size:14px;color:var(--sub);line-height:1.7}
@@ -114,6 +109,7 @@ article{padding:18px 22px}
 #copy:hover{background:#f1e7d9}
 #copy svg{width:16px}
 #phrase{margin-top:3px;color:var(--ink);font-size:15px;line-height:1.75}
+#phrase strong{color:#be111b;font-weight:750;white-space:nowrap}
 #feedback{display:block;margin-top:6px}
 summary{font-size:14px;padding:15px 0;color:var(--sub);list-style:none}
 summary::-webkit-details-marker{display:none}
@@ -209,8 +205,6 @@ footer .row{justify-content:flex-end;flex-wrap:wrap}
   #list{padding:7px}
   #list button{min-height:48px;flex-direction:column;align-items:start;font-size:13px}
   #list .tag{margin:0}
-  #delta{font-size:13px}
-  .comparison strong{font-size:18px}
   .tools{gap:4px}
   #locate{width:100%}
   article{padding:18px 15px}
@@ -218,9 +212,6 @@ footer .row{justify-content:flex-end;flex-wrap:wrap}
   .script{padding:12px}
   .script h3{font-size:15px;gap:5px}
   #phrase{font-size:15px}
-  .comparison{padding:13px 6px;gap:4px}
-  .comparison span{font-size:13px}
-  .comparison svg{width:18px}
   .dialogHead,footer{padding:12px 15px}
   .letter{padding:0 15px}
   dl{grid-template-columns:66px 1fr;gap:8px}

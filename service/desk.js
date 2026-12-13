@@ -267,30 +267,31 @@ function showSources(item, condition) {
   showPage(item.page || 1);
 }
 
+function renderPhrase(script) {
+  const phrase = $('phrase');
+  phrase.replaceChildren();
+  let start = 0;
+  for (const match of script.matchAll(/\d+(?:,\d{3})*(?:\.\d+)?(?:%p?|개월|원)?/g)) {
+    const number = document.createElement('strong');
+    number.textContent = match[0];
+    phrase.append(script.slice(start, match.index), number);
+    start = match.index + match[0].length;
+  }
+  phrase.append(script.slice(start));
+}
+
 function select(item, move = false) {
   selected = item;
   const condition = item.group === '거래 조건';
-  const [left, right] = condition ? ['홈페이지', '상품설명서 1쪽'] : ['설명서 본문', '이미지 인식 (OCR)'];
   for (const row of $('list').querySelectorAll('button')) {
     row.setAttribute('aria-current', String(row.value === String(desk.items.indexOf(item))));
   }
   text('item', item.name);
   text('tag', item.label);
   $('tag').classList.toggle('review', item.pending);
-  text('first', left);
-  text('second', right);
-  text('web', format(item.values[0]));
-  text('pdf', format(item.values[1]));
-  const rates = item.values.every(v => /^\d+(?:\.\d+)?%$/.test(v));
-  $('exchange').toggleAttribute('hidden', rates);
-  $('delta').hidden = !rates;
-  if (rates) {
-    const gap = Math.abs(parseFloat(item.values[0]) - parseFloat(item.values[1]));
-    text('delta', gap ? gap.toFixed(2) + '%p' : '수치 동일');
-  }
   text('reason', item.pending ? '확인이 필요한 이유' : '점검 결과');
   text('why', item.why);
-  text('phrase', item.script);
+  renderPhrase(item.script);
   text('feedback', '');
   showSources(item, condition);
   if (move) {
