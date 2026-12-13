@@ -270,7 +270,10 @@ def run(folder):
         else:
             docs.pop(serial,None)
     products = []
-    for row in source['products']:
+    for n,row in enumerate(source['products']):
+        progress = dict(key='DepositAudit',step='조건 대조',name=row['name'],done=n,total=len(source['products']))
+        (folder/'progress.tmp').write_text(json.dumps(progress))
+        (folder/'progress.tmp').replace(folder/'progress.json')
         try:
             output = process(row,docs)
         except (ValueError,TypeError,KeyError,IndexError) as exc:

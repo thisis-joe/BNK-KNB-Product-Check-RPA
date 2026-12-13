@@ -25,7 +25,8 @@
     <Sequence.Variables>
       <Variable x:TypeArguments="x:String" Name="folder" Default='[Environment.GetEnvironmentVariable("DEPOSIT_RUN")]'/>
     </Sequence.Variables>
-    <local:RateStage DisplayName="예금 목록 검색 · 상품번호 확인 · 홈페이지 캡처와 첨부 수집" Stage="DepositCapture" Folder="[folder]"/>
+    <local:RateStage DisplayName="공식 예금 목록과 보관 번호 대조" Stage="DepositCatalog" Folder="[folder]"/>
+    <local:RateStage DisplayName="상품번호 확인 · 홈페이지 캡처와 첨부 수집" Stage="DepositCapture" Folder="[folder]"/>
     <local:RateStage DisplayName="특약과 상품설명서 본문 및 쪽별 이미지 추출" Stage="DepositDocuments" Folder="[folder]"/>
     <local:RateStage DisplayName="개정일 · 부칙 시행일 · 기존 가입자 · 금리 대조" Stage="DepositAudit" Folder="[folder]"/>
     <WriteLine Text='["교차 검증 원문 보관 · " &amp; folder]'/>

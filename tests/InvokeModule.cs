@@ -15,6 +15,18 @@ public sealed class InvokeModule : CodeActivity
 
     protected override void Execute(CodeActivityContext context)
     {
+        if (Module == "RateEvidence") Invoke(context); // Its three nested activities report individually.
+        else StageTrace.Measure(Module, () => Invoke(context), () => {
+            if (Module != "Generate") return "";
+            var reviews = Reviews!.Get(context);
+            var ok = reviews.Rows.Count(r => reviews.Reply(r.Item)?.Status == "ok");
+            return reviews.RequestCount == 0 ? "생성 대상 없음 · 모델 호출 생략"
+                : $"생성 대상 {reviews.RequestCount}건 · 정상 응답 {ok}건";
+        });
+    }
+
+    private void Invoke(CodeActivityContext context)
+    {
         definition ??= ActivityXamlServices.Load(Path.Combine("workflows", Module + ".xaml"),
             new ActivityXamlServicesSettings { CompileExpressions = true });
         var inputs = new Dictionary<string, object>();
