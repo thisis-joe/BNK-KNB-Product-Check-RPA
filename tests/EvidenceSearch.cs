@@ -1,5 +1,7 @@
 using System.Activities;
 using System.Text.Json;
+using System.Activities.XamlIntegration;
+using Disclosure;
 
 internal static class EvidenceSearch
 {
@@ -39,6 +41,16 @@ internal static class EvidenceSearch
                 "금리,0,2,본문 재검토", "최단,2,1,페이지 불일치", "동률,1,1,양쪽 확인",
                 "줄수,1,0,OCR 재검토", "쪽분리,0,0,근거 미확인" }))
             throw new Exception("채널별 근거 위치 또는 검토 상태 오류");
+
+        var search = ActivityXamlServices.Load("workflows/Search.xaml",
+            new ActivityXamlServicesSettings { CompileExpressions = true });
+        var table = new EvidenceTable();
+        File.Delete("ocr.csv");
+        WorkflowInvoker.Invoke(search, new Dictionary<string, object> { ["Evidence"] = table });
+        if (!table.GetExcerpts("최단").SequenceEqual(new[] { "상 품 조 건", "상품 조건" }) ||
+            File.ReadAllLines("ocr.csv").Length != 5)
+            throw new Exception("Search 독립 호출 결과 오류");
+        Console.WriteLine("PASS Search 모듈 독립 호출 및 근거 인수 전달");
 
         File.Delete("ocr.csv");
         File.Delete("evidence.json");

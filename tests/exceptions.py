@@ -1,10 +1,13 @@
 """Run the service entry point offline after building Verify.csproj."""
+import json
 import os
 from pathlib import Path
+import runpy
 import shutil
 import subprocess
 import tempfile
 import unittest
+from unittest.mock import patch
 
 ROOT = Path(__file__).resolve().parents[1]
 DLL = ROOT / "tests/bin/Debug/net8.0/Verify.dll"
@@ -15,23 +18,25 @@ CURL = r"""#!/bin/sh
 set -eu
 [ "$1" = "-q" ] && [ "$3" = "--proto" ] && [ "$4" = "=https" ] &&
     [ "$5" = "--proto-redir" ] && [ "$6" = "=https" ] || exit 2
+[ "$7" = "--max-time" ] || exit 2
+if [ "$SCENARIO" = custom ]; then [ "$8" = 17 ] || exit 2; else [ "$8" = 60 ] || exit 2; fi
 while [ "$1" != "-o" ]; do shift; done
 case "$2" in
   */home)
     echo attempt >> attempts
     case "$SCENARIO" in
-      timeout) exit 28 ;;
+      timeout|custom) exit 28 ;;
       permanent) echo 404; exit 22 ;;
       recover) if [ "$(wc -l < attempts)" -eq 1 ]; then echo 503; exit 22; fi ;;
       title) sed 's/<h2 class="lead">경남은행/<h2 class="lead">변경/' home.html > "$2"; exit 0 ;;
       link) sed 's/210855/210856/g' home.html > "$2"; exit 0 ;;
       split) sed 's/경남은행 다시 ON 정기예금 상품설명서/다른 문서<\/a><a>경남은행 다시 ON 정기예금 상품설명서/g' home.html > "$2"; exit 0 ;;
     esac
-    cp home.html "$2" ;;
+    cp "${FIXTURES:-.}/home.html" "$2" ;;
   */pdf)
     echo request >> pdf_requests
     if [ "$SCENARIO" = pdf_timeout ]; then echo partial > "$2"; exit 18; fi
-    if [ "$SCENARIO" = hash ]; then echo damaged > "$2"; else cp product.pdf "$2"; fi ;;
+    if [ "$SCENARIO" = hash ]; then echo damaged > "$2"; else cp "${FIXTURES:-.}/product.pdf" "$2"; fi ;;
   *) exit 2 ;;
 esac
 echo 200
@@ -50,6 +55,25 @@ class Exceptions(unittest.TestCase):
             for name in ("home.html", "product.pdf"):
                 shutil.copy(ROOT / "data" / name, work)
                 (work / "data" / name).write_text("previous")
+            config = work / "data/workflow.json"
+            settings = json.loads(config.read_text())
+            if scenario == "custom":
+                settings.update(maxAttempts=2, retryDelaySeconds=2, downloadSeconds=17)
+            elif scenario == "bad_count":
+                settings["maxAttempts"] = 0
+            elif scenario == "bad_time":
+                settings["modelResponseSeconds"] = 601
+            elif scenario == "bad_hash":
+                settings["pdfSha256"] = "x" * 64
+            elif scenario == "other_hash":
+                settings["pdfSha256"] = "0" * 64
+            elif scenario == "ocr_timeout":
+                settings["ocrSeconds"] = 1
+                (work / "OCR.swift").write_text("import Darwin\nsleep(15)\n")
+            config.write_text(json.dumps(settings))
+            if scenario == "swapped":
+                urls = work / "data/sources.txt"
+                urls.write_text("\n".join(reversed(urls.read_text().splitlines())))
             if scenario == "http":
                 urls = work / "data/sources.txt"
                 urls.write_text(urls.read_text().replace("https:", "http:"))
@@ -67,12 +91,15 @@ class Exceptions(unittest.TestCase):
             curl.write_text(CURL)
             curl.chmod(0o755)
             env = dict(os.environ, PATH=folder + os.pathsep + os.environ["PATH"],
-                       SCENARIO=scenario, DISCLOSURE_FIXTURE="0")
+                       FIXTURES=folder, SCENARIO=scenario, DISCLOSURE_FIXTURE="0")
             result = subprocess.run([DOTNET, DLL, "--run"], cwd=work, env=env,
                                     stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
                                     text=True, timeout=120)
             log = result.stdout
             self.assertIn(message, log, log)
+            if scenario == "custom":
+                self.assertIn("수집 시도 2/2", log)
+                self.assertIn("2초 후 재시도", log)
             if not attempts:
                 self.assertFalse((work / "attempts").exists())
             else:
@@ -92,7 +119,7 @@ class Exceptions(unittest.TestCase):
                 self.assertNotEqual(result.returncode, 0, log)
                 self.assertFalse((work / "ocr.csv").exists())
                 self.assertFalse((work / "report.csv").exists())
-                if scenario == "ocr":
+                if scenario in ("ocr", "ocr_timeout"):
                     self.assertIn("pdf: OK", log)
                     return
                 self.assertNotIn("pdf: OK", log)
@@ -102,6 +129,33 @@ class Exceptions(unittest.TestCase):
                     return
                 for name in ("home.html", "product.pdf"):
                     self.assertEqual((work / "data" / name).read_bytes(), b"previous")
+
+    def test_service_workspace(self):
+        # Exercise the real worker without binding the HTTP port.
+        server = runpy.run_path(str(ROOT / "service/server.py"))
+        with tempfile.TemporaryDirectory() as folder:
+            curl = Path(folder) / "curl"
+            curl.write_text(CURL)
+            curl.chmod(0o755)
+            with patch.dict(os.environ, PATH=folder + os.pathsep + os.environ["PATH"],
+                            SCENARIO="service", FIXTURES=str(ROOT / "data")):
+                server["inspect"]()
+            self.assertEqual(server["status"]["version"], 1, server["status"]["log"])
+            self.assertEqual(server["files"].keys(), server["outputs"].keys())
+            self.assertIn("다시 ON".encode(), server["files"]["/result"])
+
+    def test_settings(self):
+        for scenario, attempts, message in [
+            ("custom", 2, "수집 실패 · 시도 2회 · 코드 28"),
+            ("bad_count", 0, "설정 오류 · maxAttempts"),
+            ("bad_time", 0, "설정 오류 · modelResponseSeconds"),
+            ("bad_hash", 0, "설정 오류 · pdfSha256"),
+            ("swapped", 0, "공식 HTTPS 주소 확인 필요"),
+            ("other_hash", 1, "PDF SHA-256 불일치"),
+            ("ocr_timeout", 1, "OCR 실행 시간 초과"),
+        ]:
+            with self.subTest(scenario=scenario):
+                self.run_case(scenario, attempts, message)
 
     def test_collection(self):
         for scenario, attempts, message in [

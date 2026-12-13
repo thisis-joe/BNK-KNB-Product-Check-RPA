@@ -41,9 +41,36 @@ open preview.html
 
 [실행기](tests/Program.cs)가 UiPath.Workflow 6.0.3 공개 런타임으로 [Main.xaml](Main.xaml)을 로드하고 실행한다. UiPath Studio에서 project.json을 열어 직접 실행하는 경로는 검증하지 않았다.
 
-1. XAML이 [공식 URL 두 곳](data/sources.txt)의 HTTPS 주소와 호스트를 확인하고 상품 페이지를 받는다. 상품명과 같은 링크 안의 첨부번호·문서명이 일치하면 PDF를 받아 SHA-256을 대조한다. [입출력 보조 코드](tests/SourceFiles.cs)는 HTTPS 전용 curl 전송(요청당 60초), 해시 계산, 임시 파일 관리와 교체를 담당한다. 실패 시 개정 여부를 확인한다. 완료 로그가 없으면 이전 결과가 남아 있을 수 있다.
-2. [OCR.swift](OCR.swift)가 페이지별 PDFKit 본문과 신뢰도 0.6 이상인 Vision 한국어 OCR 결과를 `data/pages.json`에 저장한다. [Main.xaml](Main.xaml)이 [체크리스트](data/checklist.csv)를 검증하고 두 채널을 독립적으로 검색한다. 한 쪽 안에서 검색어를 모두 포함하는 최대 24줄 구간 중 공백을 제외한 문자 수가 가장 적은 구간을 고른다. 동률이면 먼저 나온 구간을 택한다. 추가 조건 `%`는 첫 검색어 뒤에 숫자와 붙은 경우만 인정한다. [보조 코드](tests/EvidenceTable.cs)는 연속 줄 구간 생성과 텍스트 정규화, `ocr.csv`와 `evidence.json` 입출력을 담당한다. 표 읽기 순서나 인식 오류로 검색이 실패할 수 있다.
-3. [Main.xaml](Main.xaml)의 거래 조건 비교 시퀀스가 HTML 상품 영역과 OCR.swift가 저장한 PDFKit 1쪽 원문(`data/first-page.txt`)에서 값을 추출해 금액을 원으로 환산하고 금리를 십진수로 비교한다. 기간과 금액이 다르면 불일치, 값이 없거나 금리 적용기간이 다르면 미확인이다. 금리 표시값은 별도 분류한다. [실행기 보조 코드](tests/ComparisonTable.cs)는 숫자 파싱과 행 보관, CSV·JSON 저장을 담당한다. HTML이나 표 구조가 바뀌면 XAML 추출식을 재검토한다.
+[Main.xaml](Main.xaml)은 설정 확인, 호출 순서와 예외 분류를 담당한다. [InvokeModule](tests/InvokeModule.cs)은 작업 폴더의 `workflows/<Module>.xaml`을 로드하고 호출 위치별로 컴파일 결과를 재사용한다. 실행마다 Main이 새 근거 표와 검토 표를 생성한다. 개별 호출 시 아래 인수명으로 `WorkflowInvoker.Invoke`에 객체를 전달하고 같은 작업 폴더에서 선행 단계 파일을 준비한다.
+
+| 모듈 | 인수 | 주요 입출력 |
+|---|---|---|
+| [Collect](workflows/Collect.xaml) | Settings | 검증한 주소에서 HTML·PDF 수집 |
+| [Ocr](workflows/Ocr.xaml) | Settings | PDF → pages.json, first-page.txt |
+| [Search](workflows/Search.xaml) | Evidence | pages.json·체크리스트 → 근거 표 채우기, ocr.csv, evidence.json |
+| [Compare](workflows/Compare.xaml) | 없음 | HTML·first-page.txt → comparison.csv, comparison.json |
+| [Review](workflows/Review.xaml) | Evidence, Reviews | ocr.csv·근거 표·실습 기준 → 검토 표와 생성 요청, report.csv |
+| [Generate](workflows/Generate.xaml) | Settings, Reviews | 검토 표·comparison.json → 모델 응답 반영, review.md |
+
+### 실행 설정
+
+[workflow.json](data/workflow.json)의 모든 키가 필요하다. 누락·중복·미등록 키와 범위 밖 값은 실행 전에 거부한다. 시간은 초 단위 정수다. [sources.txt](data/sources.txt)는 첫 줄 상품 페이지, 둘째 줄 첨부 파일 순서이며 Main이 `https://m.knbank.co.kr/ib20/` 아래 각각 `mnu/`, `fil/` 경로인지 검사한다. PDF가 바뀌면 문서와 첨부 링크를 검토한 뒤 승인 해시를 갱신한다.
+
+| 설정 | 기본값 | 허용 범위 |
+|---|---:|---|
+| maxAttempts | 3 | 최초 포함 1~5회 |
+| retryDelaySeconds | 1 | 1~30, 실패한 시도 번호를 곱해 대기 |
+| downloadSeconds | 60 | 요청별 1~300 |
+| ocrSeconds | 180 | 1~600 |
+| modelInputSeconds | 30 | 1~120 |
+| modelResponseSeconds | 120 | 1~600 |
+| pdfSha256 | 승인 PDF 해시 | 16진수 64자리 |
+
+### 처리 순서
+
+1. XAML이 [공식 URL 두 곳](data/sources.txt)의 HTTPS 주소와 호스트를 확인하고 상품 페이지를 받는다. 상품명과 같은 링크 안의 첨부번호·문서명이 일치하면 PDF를 받아 SHA-256을 대조한다. [입출력 보조 코드](tests/SourceFiles.cs)는 HTTPS 전용 curl 전송(기본 요청당 60초), 해시 계산, 임시 파일 관리와 교체를 담당한다. 실패 시 개정 여부를 확인한다. 완료 로그가 없으면 이전 결과가 남아 있을 수 있다.
+2. [OCR.swift](OCR.swift)가 페이지별 PDFKit 본문과 신뢰도 0.6 이상인 Vision 한국어 OCR 결과를 `data/pages.json`에 저장한다. [Search.xaml](workflows/Search.xaml)이 [체크리스트](data/checklist.csv)를 검증하고 두 채널을 독립적으로 검색한다. 한 쪽 안에서 검색어를 모두 포함하는 최대 24줄 구간 중 공백을 제외한 문자 수가 가장 적은 구간을 고른다. 동률이면 먼저 나온 구간을 택한다. 추가 조건 `%`는 첫 검색어 뒤에 숫자와 붙은 경우만 인정한다. [보조 코드](tests/EvidenceTable.cs)는 연속 줄 구간 생성과 텍스트 정규화, `ocr.csv`와 `evidence.json` 입출력을 담당한다. 표 읽기 순서나 인식 오류로 검색이 실패할 수 있다.
+3. [Compare.xaml](workflows/Compare.xaml)의 거래 조건 비교 시퀀스가 HTML 상품 영역과 OCR.swift가 저장한 PDFKit 1쪽 원문(`data/first-page.txt`)에서 값을 추출해 금액을 원으로 환산하고 금리를 십진수로 비교한다. 기간과 금액이 다르면 불일치, 값이 없거나 금리 적용기간이 다르면 미확인이다. 금리 표시값은 별도 분류한다. [실행기 보조 코드](tests/ComparisonTable.cs)는 숫자 파싱과 행 보관, CSV·JSON 저장을 담당한다. HTML이나 표 구조가 바뀌면 XAML 추출식을 재검토한다.
 4. XAML이 항목별 쪽 번호를 대조해 report.csv에 상태를 쓴다. 0은 검색 실패다. [독립 실습 기준](data/criteria.md)에서 항목명이 일치하는 행이 하나이고 질문과 출처가 모두 있는지 확인한다. 본문을 우선 발췌하고 본문이 없으면 OCR을 사용한다.
 5. XAML은 유효한 기준과 발췌문이 있고 두 채널이 같은 쪽을 찾은 항목만 [RAG.swift](RAG.swift)에 JSON으로 일괄 전달한다. Swift는 기기 내 Foundation Models의 응답과 상태를 반환한다. 대상이 없으면 Swift 추론을 건너뛴다. 외부 모델 호출은 없으며 초안은 판정에 사용하지 않는다.
 6. 미리보기에서 **검토 필요**를 선택해 홈페이지 발췌와 PDF 원문을 대조한다. 노란 띠는 검색어 위치다. 필수 안내 행을 선택하면 실습 질문과 본문·OCR 근거가 보인다. 같은 쪽 검출은 모든 세부 조건 충족이나 법적 적합성을 보장하지 않는다.
@@ -52,7 +79,7 @@ open preview.html
 
 ### 예외와 재시도
 
-- XAML은 수집 시도 번호를 기록한다. DNS·연결·전송 오류(curl 6, 7, 18, 28, 52, 55, 56)와 HTTP 408, 429, 500, 502, 503, 504(XAML 분류 코드 175)에 한해 1초, 2초 대기 후 최대 두 번 더 수집한다.
+- XAML은 수집 시도 번호를 기록한다. DNS·연결·전송 오류(curl 6, 7, 18, 28, 52, 55, 56)와 HTTP 408, 429, 500, 502, 503, 504(XAML 분류 코드 175)에 한해 기본 설정에서 1초, 2초 대기 후 최대 두 번 더 수집한다.
 - 상품·첨부 링크 변경, PDF SHA-256 불일치는 업무 예외로 즉시 중단한다. 두 검사를 통과해야 원본을 교체한다. PDF 교체에 실패하면 먼저 교체한 HTML을 복원한다. 두 파일 교체 사이에 프로세스가 강제 종료되면 자동 복원되지 않는다. OCR 후 상품 원문 확인 실패도 업무 예외로 중단한다.
 - 재시도 소진, 그 밖의 수집 오류, OCR 실행 실패 등은 시스템 예외로 중단한다. 두 예외 모두 사유를 기록하고 실행기에 실패를 전달한다.
 - XAML은 기준이나 근거가 불충분하면 생성을 생략하고 담당자 확인 항목으로 분류한다. 모델 비활성·사용 불가, 빈 응답, 추론 오류에는 미생성 사유를 남긴다. 추론 프로세스 실패나 응답 형식 오류에도 기존 점검 상태와 근거를 유지하고 보고서를 작성한다.
@@ -80,3 +107,5 @@ dotnet run --project tests/Verify.csproj -- --require-generation
 ```
 
 빌드 후 `python3 tests/exceptions.py`를 실행하면 임시 폴더에서 웹 서비스와 같은 `--run` 경로를 검사한다. curl을 모의해 HTTP 주소 차단, 시간 초과, HTTP 404, 상품명·첨부번호 변경, 링크와 문서명 분리, PDF 전송 중단·손상, 게시 실패 시 복원, OCR 실패, HTTP 503 복구 후 가입기간 불일치를 검증한다.
+
+위 Python 검사는 설정 변경에 따른 시도 횟수·대기·전송 시간, 잘못된 설정과 주소 순서, 승인 해시 변경 및 OCR 시간 초과도 확인한다. 서비스 작업 함수를 별도로 호출해 포트를 열지 않고 임시 폴더 복사부터 결과 게시까지 검사한다. .NET 회귀 검사는 Search 모듈을 독립 호출해 근거 표 전달과 CSV 생성도 확인한다.
