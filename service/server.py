@@ -15,11 +15,12 @@ from email import policy
 from time import monotonic
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
+from urllib.parse import quote
 
 ROOT = Path(__file__).resolve().parents[1]
 if not __package__:
     sys.path.insert(0, str(ROOT))
-from service import handoff, batch
+from service import handoff, batch, sources
 
 PORT = int(os.getenv("DISCLOSURE_PORT", "8765"))
 HISTORY = ROOT / ".local/history" / ("runs.sqlite3" if PORT == 8765 else f"{PORT}/runs.sqlite3")
@@ -143,6 +144,7 @@ def inspect():
                 bundle = Path(staging) / "evidence"
                 shutil.copytree(work / manifest["folder"], bundle)
                 bundle.rename(archive / summary["id"])
+            sources.bind(archive / summary["id"], summary["audit"], "inspection")
         record["success"] = True
     except Exception as error:
         # Keep raw process output and local paths out of persistent history.
@@ -215,9 +217,11 @@ def deposit_status(number):
 
 
 class Handler(BaseHTTPRequestHandler):
-    def reply(self, code, body=b"", mime="application/json"):
+    def reply(self, code, body=b"", mime="application/json", filename=None):
         self.send_response(code)
         self.send_header("Content-Type", mime)
+        if filename:
+            self.send_header("Content-Disposition", "attachment; filename*=UTF-8''" + quote(filename))
         if mime == "message/rfc822":
             self.send_header("Content-Disposition", 'attachment; filename="BNK-KNB-Product-Check-RPA.eml"')
         self.send_header("Content-Length", str(len(body)))
@@ -247,8 +251,16 @@ class Handler(BaseHTTPRequestHandler):
             if entry and entry.get('run'):
                 body = batch.desk(batch.STORE/entry['run'],number)
                 if body:
+                    sources.bind(batch.STORE/entry['run'], body['audit'], 'batch')
                     return self.reply(200,json.dumps(body).encode())
             return self.reply(404)
+        match = re.fullmatch(r'/documents/(inspection|batch)/([a-f0-9]{32})/([0-9]{1,30})\.pdf', self.path)
+        if match:
+            root = batch.STORE if match[1] == 'batch' else HISTORY.parent / 'rate-runs'
+            original = sources.original(root / match[2], match[3])
+            if not original:
+                return self.reply(404)
+            return self.reply(200, original[0], 'application/pdf', filename=original[1])
         match = re.fullmatch(r'/evidence/([a-f0-9]{32})/(\d{10}-(?:top|info|rates|links|history|full)\.png|\d{1,30}-\d{1,2}\.jpg)',self.path)
         if match:
             file = batch.STORE/match[1]/match[2]
