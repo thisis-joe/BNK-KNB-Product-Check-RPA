@@ -1,0 +1,81 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<Activity xmlns="http://schemas.microsoft.com/netfx/2009/xaml/activities" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" xmlns:proc="clr-namespace:System.Diagnostics;assembly=System.Diagnostics.Process" xmlns:s="clr-namespace:System;assembly=System.Private.CoreLib" xmlns:scg="clr-namespace:System.Collections.Generic;assembly=System.Private.CoreLib" xmlns:st="clr-namespace:System.Text;assembly=System.Private.CoreLib" xmlns:io="clr-namespace:System.IO;assembly=System.Private.CoreLib" xmlns:rx="clr-namespace:System.Text.RegularExpressions;assembly=System.Text.RegularExpressions" xmlns:local="clr-namespace:Disclosure;assembly=Verify" x:Class="Main">
+  <TextExpression.NamespacesForImplementation>
+    <scg:List x:TypeArguments="x:String">
+      <x:String>System</x:String>
+      <x:String>System.IO</x:String>
+      <x:String>System.Linq</x:String>
+      <x:String>System.Text.RegularExpressions</x:String>
+      <x:String>Disclosure</x:String>
+    </scg:List>
+  </TextExpression.NamespacesForImplementation>
+  <TextExpression.ReferencesForImplementation>
+    <scg:List x:TypeArguments="AssemblyReference">
+      <AssemblyReference>System.Private.CoreLib</AssemblyReference>
+      <AssemblyReference>System.Diagnostics.Process</AssemblyReference>
+      <AssemblyReference>System.ComponentModel.Primitives</AssemblyReference>
+      <AssemblyReference>System.Runtime</AssemblyReference>
+      <AssemblyReference>Verify</AssemblyReference>
+      <AssemblyReference>System.Linq</AssemblyReference>
+      <AssemblyReference>System.Collections</AssemblyReference>
+      <AssemblyReference>System.Text.RegularExpressions</AssemblyReference>
+    </scg:List>
+  </TextExpression.ReferencesForImplementation>
+  <TryCatch DisplayName="점검 중단 사유 분류">
+    <TryCatch.Try>
+      <Sequence DisplayName="상품설명서 필수 안내 점검">
+        <Sequence.Variables>
+          <Variable x:TypeArguments="local:EvidenceTable" Name="evidence" Default="[New EvidenceTable()]"/>
+          <Variable x:TypeArguments="local:ReviewTable" Name="reviews" Default="[New ReviewTable()]"/>
+          <Variable x:TypeArguments="local:WorkflowSettings" Name="settings"/>
+        </Sequence.Variables>
+        <Assign DisplayName="실행 설정 및 원본 주소 읽기">
+          <Assign.To><OutArgument x:TypeArguments="local:WorkflowSettings">[settings]</OutArgument></Assign.To>
+          <Assign.Value><InArgument x:TypeArguments="local:WorkflowSettings">[WorkflowSettings.Load()]</InArgument></Assign.Value>
+        </Assign>
+        <If DisplayName="상품 페이지와 첨부 주소 검증" Condition='[settings.Sources.Length &lt;&gt; 2 OrElse settings.Sources.Any(Function(url) Not WorkflowSettings.IsWellFormedUrl(url)) OrElse
+            Not settings.Sources(0).StartsWith("https://m.knbank.co.kr/ib20/mnu/", StringComparison.OrdinalIgnoreCase) OrElse
+            Not settings.Sources(1).StartsWith("https://m.knbank.co.kr/ib20/fil/", StringComparison.OrdinalIgnoreCase)]'>
+          <If.Then><Throw Exception='[New IOException("공식 HTTPS 주소 확인 필요")]'/></If.Then>
+        </If>
+        <If DisplayName="회귀 검사 외에는 공식 자료 수집" Condition='[Environment.GetEnvironmentVariable("DISCLOSURE_FIXTURE") &lt;&gt; "1"]'>
+          <If.Then>
+            <local:InvokeModule DisplayName="공식 자료 수집" Module="Collect" Settings="[settings]"/>
+          </If.Then>
+        </If>
+        <local:InvokeModule DisplayName="OCR 실행" Module="Ocr" Settings="[settings]"/>
+        <local:InvokeModule DisplayName="근거 검색" Module="Search" Evidence="[evidence]"/>
+        <local:InvokeModule DisplayName="거래 조건 비교" Module="Compare"/>
+        <local:InvokeModule DisplayName="필수 안내 및 기준 대조" Module="Review" Evidence="[evidence]" Reviews="[reviews]"/>
+        <local:InvokeModule DisplayName="초안 생성" Module="Generate" Settings="[settings]" Reviews="[reviews]"/>
+        <local:InvokeModule DisplayName="최종 검토 보고서와 재검토 목록 저장" Module="Report" Settings="[settings]" Reviews="[reviews]"/>
+        <If DisplayName="공식 자료 점검 시 공시와 특약 대조" Condition='[Environment.GetEnvironmentVariable("DISCLOSURE_FIXTURE") &lt;&gt; "1"]'>
+          <If.Then>
+            <local:InvokeModule DisplayName="동일 상품명 공시 및 특약 대조" Module="RateEvidence"/>
+          </If.Then>
+        </If>
+        <WriteLine DisplayName="완료 로그" Text="[&quot;comparison.csv, report.csv, recheck.csv 및 review.md 저장 완료 &quot; &amp; reviews.Rows.Count.ToString() &amp; &quot;건&quot;]"/>
+      </Sequence>
+    </TryCatch.Try>
+    <TryCatch.Catches>
+      <Catch x:TypeArguments="io:InvalidDataException">
+        <ActivityAction x:TypeArguments="io:InvalidDataException">
+          <ActivityAction.Argument><DelegateInArgument x:TypeArguments="io:InvalidDataException" Name="failure"/></ActivityAction.Argument>
+          <Sequence>
+            <WriteLine Text='["업무 예외 · 원본 무결성 확인 필요 · " &amp; failure.Message]'/>
+            <Rethrow/>
+          </Sequence>
+        </ActivityAction>
+      </Catch>
+      <Catch x:TypeArguments="s:Exception">
+        <ActivityAction x:TypeArguments="s:Exception">
+          <ActivityAction.Argument><DelegateInArgument x:TypeArguments="s:Exception" Name="failure"/></ActivityAction.Argument>
+          <Sequence>
+            <WriteLine Text='["시스템 예외 · " &amp; failure.Message]'/>
+            <Rethrow/>
+          </Sequence>
+        </ActivityAction>
+      </Catch>
+    </TryCatch.Catches>
+  </TryCatch>
+</Activity>

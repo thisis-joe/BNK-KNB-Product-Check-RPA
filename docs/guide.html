@@ -1,0 +1,235 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>BNK경남은행 금융상품 점검 자동화 RPA · 프로젝트 안내</title>
+<style>
+*{box-sizing:border-box}
+body{margin:auto;max-width:960px;padding:0 5% 50px;color:#162e3b;background:#fafbf8;font:16px/1.65 system-ui,sans-serif;word-break:keep-all;overflow-wrap:anywhere}
+header,nav,.switch{display:flex;align-items:center;flex-wrap:wrap;gap:12px}
+header{justify-content:space-between;padding:18px 0;border-bottom:2px solid}
+strong,a,h2{color:#00695e}
+a{text-underline-offset:4px}
+.switch{gap:0}
+button{font:inherit;font-size:14px;padding:6px 13px;cursor:pointer;background:white;color:inherit;border:1px solid #00695e}
+button[aria-pressed=true]{background:#00695e;color:white}
+h1,h2,h3{line-height:1.28;letter-spacing:-.03em}
+h1{font-size:clamp(30px,5vw,49px);margin:12px 0}
+h2{margin:0 0 20px}
+section,footer{margin-top:38px;padding-top:24px;border-top:1px solid #b6c8c7}
+.monitor{background:#123443;color:white;border-radius:12px;margin:25px 0 18px;padding:22px;display:grid;grid-template-columns:repeat(3,1fr);gap:10px}
+.monitor b{display:block;color:#78e7cd;font-size:32px}
+nav{gap:22px}
+small,footer{font-size:14px;color:#465d67}
+table{border-collapse:collapse;width:100%;text-align:left;font-variant-numeric:tabular-nums}
+th,td{padding:11px 8px;border-bottom:1px solid #d5dede}
+thead{background:#e1efeb}
+tbody th{font-weight:500}
+aside{padding:14px 18px;background:#fff2d9;border-left:4px solid #af6300;margin:18px 0}
+li{padding:6px 0}
+ol{padding-left:27px}
+.flow li>a:first-child{display:inline-block;min-width:136px;font-weight:bold}
+code,pre{font-size:.92em}
+pre{padding:16px;background:#e1efeb;white-space:pre-wrap;word-break:break-all}
+html[lang=ko] [lang=en],html[lang=en] [lang=ko]{display:none}
+@media(max-width:600px){
+body{font-size:15px}
+nav{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+table,.monitor{font-size:13px}
+.monitor{padding:14px}
+th,td{padding:9px 3px}
+.flow li>a:first-child{display:block}
+}
+figure{margin:34px 0;break-inside:avoid}
+figure h3{margin:0}
+figure p{margin:8px 0 14px}
+figure a{display:block;cursor:zoom-in}
+figure img{display:block;width:100%;height:auto;border:1px solid #b6c8c7;border-radius:8px}
+figure a:hover img{border-color:#00695e}
+@media print{header .switch,nav{display:none}section{margin-top:15px}tr,li,aside,pre,h2,h3{break-inside:avoid}h2,h3{break-after:avoid}.monitor,.monitor b{color:#123443}}
+</style>
+</head>
+<body>
+<header>
+<b><span lang="ko">BNK경남은행 금융상품 점검 자동화 RPA</span><span lang="en">BNK Kyongnam Bank Product Check RPA</span></b>
+<div class="switch">
+<button lang="ko-KR" aria-pressed="true" data-code="ko">한국어</button>
+<button lang="en-US" aria-pressed="false" data-code="en">English</button>
+</div>
+</header>
+<main>
+<p><small>BNK경남은행 다시 ON 정기예금　/　<span lang="ko">macOS 자동화 실습</span><span lang="en">Automation example for macOS</span></small></p>
+<h1><span lang="ko">은행 홈페이지와 예금 설명서를 대조하는 도구</span><span lang="en">A tool to compare a bank website with a deposit brochure</span></h1>
+<a href="#use"><span lang="ko">화면으로 보는 사용 순서 ↓</span><span lang="en">Go to the screenshots ↓</span></a>
+<p><span lang="ko">창구 직원은 상담 중에 홈페이지와 설명서의 차이를 설명하고, 확인이 필요한 항목을 상품 담당자에게 메일로 전달할 수 있습니다.</span><span lang="en">This tool helps tellers explain differences between two documents. Tellers can email a request for review to the product team.</span></p>
+<p><span lang="ko">프로그램이 은행 홈페이지와 상품설명서 PDF를 직접 받아 가입 조건과 금리를 비교합니다. 설명서에서 예금자보호나 중도해지 같은 안내 문구도 찾습니다. 담당자는 재검토 목록에서 항목을 골라 원문을 확인할 수 있습니다.</span><span lang="en">The program gets the product page and the PDF from the bank. It compares deposit terms and interest rates. It also finds text about deposit protection and early closure. You can select an item for review and read the source text.</span></p>
+<aside><b><span lang="ko">예를 들어, 두 문서의 최고금리가 다르면 어떻게 할까요?</span><span lang="en">What if the maximum rates are different?</span></b>
+<p><span lang="ko">저장된 사례에서 홈페이지는 3.45%, 설명서 1쪽은 3.60%였습니다. 프로그램은 두 값을 나란히 보여 주고 ‘최고금리’를 재검토 목록에 넣었습니다.</span><span lang="en">In the saved example, the website showed 3.45%. Page 1 of the PDF showed 3.60%. The program showed both values and added the maximum rate to the review list.</span></p>
+<span lang="ko">담당자는 두 금리가 같은 날짜와 우대 조건에 적용되는지 확인한 뒤 안내 문구를 수정할지 판단합니다.</span><span lang="en">Check the dates and the bonus conditions for each rate. Then decide if the text needs a change.</span></aside>
+<p><b><span lang="ko">현재 지원 범위</span><span lang="en">Scope</span></b>　<span lang="ko">경남은행 ‘다시 ON 정기예금’ 한 상품과 2026년 8월 6일자 설명서 4쪽을 대상으로 합니다. 사용자가 다른 상품이나 PDF를 선택하는 기능은 없습니다.</span><span lang="en">This example supports one product and its four-page PDF dated 6 August 2026. You cannot select a different product or upload another PDF.</span></p>
+<section id="use">
+<h2><span lang="ko">창구 상담부터 담당자 확인 요청까지</span><span lang="en">From a customer question to a review request</span></h2>
+<p><a href="http://127.0.0.1:8765/"><span lang="ko">로컬 점검 서비스 열기</span><span lang="en">Open the local service</span> ↗</a> · <a href="#run"><span lang="ko">실행 환경 준비</span><span lang="en">Set up the service</span></a></p>
+<p><span lang="ko">2026년 12월 13일 실제 점검 화면입니다. 이미지를 누르면 새 탭에서 크게 볼 수 있습니다.</span><span lang="en">These screenshots show the run on 13 December 2026. Select an image to open it in a new tab.</span></p>
+<figure id="step-1">
+<figcaption>
+<h3><strong>01　</strong><span lang="ko">상품 정보 점검하기</span><span lang="en">Start the check</span></h3>
+<p><span lang="ko"><b>상품 선택</b>에서 상품명을 입력하고 필요하면 상품군을 선택하세요. 상품을 바꿔도 검색 조건은 유지됩니다. 상단의 <b>BNK경남은행 금융상품 점검 자동화 RPA</b> 링크를 누르면 검색 조건을 초기화하고 기본 상품으로 돌아갑니다. <a href="screens/search.png" target="_blank" rel="noopener">예금 검색 예시</a> 자동 점검은 경남은행 다시 ON 정기예금을 선택한 뒤 <b>점검 실행</b>을 누르세요. 이전 결과가 있으면 <b>다시 점검</b>으로 표시됩니다. 서비스가 공식 자료를 직접 받으므로 파일을 올릴 필요가 없습니다.</span><span lang="en">Type part of a product name and optionally select a category. Both filters stay in place after selection. Select <b>BNK경남은행 금융상품 점검 자동화 RPA</b> to clear both filters and return to the default product. <a href="screens/search.png" target="_blank" rel="noopener">Search example</a>. Automated checks cover the 다시 ON deposit. Select <b>점검 실행</b> to start or <b>다시 점검</b> to run the check again. The service gets the documents from the bank.</span></p>
+</figcaption>
+<a href="screens/start.png" target="_blank" rel="noopener">
+<img src="screens/start.png" width="1220" height="850" alt="경남은행 다시 ON 정기예금과 점검 실행 버튼" data-ko="경남은행 다시 ON 정기예금과 점검 실행 버튼" data-en="Product name and start button">
+</a>
+</figure>
+<figure id="step-2">
+<figcaption>
+<h3><strong>02　</strong><span lang="ko">확인이 필요한 항목 살펴보기</span><span lang="en">Find items for review</span></h3>
+<p><span lang="ko"><b>확인 필요</b>에는 직원이 검토할 7건이 모입니다. <b>정확히 일치</b> 5건은 값이나 문구가 같고, <a href="screens/context.png"><b>의미 일치</b></a> 5건은 표현이나 배치가 달라도 핵심 조건이 같습니다. 두 탭 모두 자동 대조가 끝났습니다. 재실행에 실패하면 이전 결과가 남으며 발송은 중지됩니다.</span><span lang="en">Review the seven items in <b>확인 필요</b>. The five items in <b>정확히 일치</b> have matching values or text. The five in <b>의미 일치</b> have equivalent terms despite wording or layout differences. Both groups have passed the automatic comparison. If a new check fails, the previous results stay visible and the service blocks sending.</span></p>
+</figcaption>
+<a href="screens/results.png" target="_blank" rel="noopener">
+<img src="screens/results.png" width="1220" height="1553" alt="확인 필요 항목과 기본금리 차이 및 추천 상담 문구" data-ko="확인 필요 항목과 기본금리 차이 및 추천 상담 문구" data-en="Review list and sample customer explanation for the base rate">
+</a>
+</figure>
+<figure id="step-3">
+<figcaption>
+<h3><strong>03　</strong><span lang="ko">고객에게 금리 차이 설명하기</span><span lang="en">Explain the difference in rates</span></h3>
+<p><span lang="ko"><b>최고금리</b>를 선택하세요. 홈페이지는 3.45%, 설명서 1쪽은 3.60%입니다. <b>원문 대조</b>에서 상품번호를 고르고 왼쪽은 금리표나 개정 이력, 오른쪽은 설명서나 <a href="screens/rate-terms.png">특약</a>을 선택하세요. 상담 문구는 점검 대상 번호 기준입니다. 적용일과 우대 조건을 확인하기 전에는 어느 한쪽을 현재 적용 금리로 안내하지 마세요. <b>문구 복사</b>로 추천 상담 문구를 복사할 수 있습니다.</span><span lang="en">Select <b>최고금리</b>. The website shows 3.45%. Page 1 of the PDF shows 3.60%. Select a product number under <b>원문 대조</b>. Compare the captured rate table or change history on the left with the product description or <a href="screens/rate-terms.png">special terms</a> on the right. The customer script stays with the inspected product. Check the applicable dates and bonus conditions before quoting a rate. Select <b>문구 복사</b> to copy the example.</span></p>
+</figcaption>
+<a href="screens/rates.png" target="_blank" rel="noopener">
+<img src="screens/rates.png" width="1220" height="1504" alt="최고금리 표시값과 확인 사유 및 문구 복사 버튼" data-ko="최고금리 표시값과 확인 사유 및 문구 복사 버튼" data-en="Maximum rates, reasons for review and copy button">
+</a>
+</figure>
+<figure id="step-4">
+<figcaption>
+<h3><strong>04　</strong><span lang="ko">본문과 이미지 검색 차이 확인하기</span><span lang="en">Check the source text</span></h3>
+<p><span lang="ko"><b>중도해지 산식</b>을 선택하세요. 본문에서는 산식을 찾았지만 이미지 문자 인식(OCR)으로는 찾지 못했습니다. 문구가 빠졌다는 뜻은 아닙니다. 카드 아래 <b>원문 대조</b>에서 설명서 2쪽을 확인하세요.</span><span lang="en">Select <b>중도해지 산식</b>. The text search found the formula. Image recognition missed it. This does not prove that the formula is missing. Check page 2 under <b>원문 대조</b> in the same card.</span></p>
+</figcaption>
+<a href="screens/formula.png" target="_blank" rel="noopener">
+<img src="screens/formula.png" width="1220" height="1275" alt="중도해지 산식의 본문 발췌와 OCR 미확인 사유" data-ko="중도해지 산식의 본문 발췌와 OCR 미확인 사유" data-en="Early closure formula and explanation of the missing OCR result">
+</a>
+</figure>
+<figure id="step-5">
+<figcaption>
+<h3><strong>05　</strong><span lang="ko">상품 담당자에게 확인 요청하기</span><span lang="en">Send a review request</span></h3>
+<p><span lang="ko"><b>담당자에게 안내</b>를 누르면 확인 필요 항목 전체가 메일 한 통에 정리됩니다. 수신자와 본문, 재검토 목록 CSV와 전체 보고서 PDF를 확인하세요. 메일 서버가 설정된 경우 <b>메일 보내기</b>를 누르세요. 설정이 없으면 <b>메일 초안 저장</b>을 눌러 첨부가 포함된 초안을 메일 앱에서 열고 주소를 확인한 뒤 보내세요.</span><span lang="en">Select <b>담당자에게 안내</b>. Check the recipient and the summary of all items for review. The email includes a CSV list and a PDF report. Select <b>메일 보내기</b> if the mail server is ready. Otherwise, select <b>메일 초안 저장</b> to save the draft. Open it in a compatible mail app. Check the address and send the message.</span></p>
+</figcaption>
+<a href="screens/mail.png" target="_blank" rel="noopener">
+<img src="screens/mail.png" width="1220" height="850" alt="담당자 확인 요청 메일의 제목과 본문, 두 첨부 파일 및 초안 저장" data-ko="담당자 확인 요청 메일의 제목과 본문, 두 첨부 파일 및 초안 저장" data-en="Email preview with two attachments and the draft option">
+</a>
+</figure>
+<figure id="step-6">
+<figcaption>
+<h3><strong>06　</strong><span lang="ko">RPA 담당자가 실행 상태 확인하기</span><span lang="en">Check operations</span></h3>
+<p><span lang="ko"><b>RPA 담당자용</b>을 누르면 최근 실행의 상세 로그가 열립니다. <b>실행 이력</b>에서 최근 웹 점검 20회의 성공 여부와 건수, 오류 요약을 볼 수 있습니다. 창 밖을 클릭하거나 × 또는 Esc로 닫으세요.</span><span lang="en">Select <b>RPA 담당자용</b> to see the latest log. Select <b>실행 이력</b> for the last 20 web runs. Check the status, counts and error summary. Click outside the dialog or use the close button or Esc.</span></p>
+</figcaption>
+<a href="screens/history.png" target="_blank" rel="noopener">
+<img src="screens/history.png" width="1220" height="850" alt="RPA 담당자용 중앙 창과 실행 이력" data-ko="RPA 담당자용 중앙 창과 실행 이력" data-en="Run history in the operations dialog">
+</a>
+</figure>
+</section>
+<section id="example">
+<h2><span lang="ko">실행 사례에서 확인할 수 있는 것</span><span lang="en">What the saved run shows</span></h2>
+<p><span lang="ko">2026년 12월 13일 점검에서 전체 17건 중 금리 4건과 안내 3건이 재검토 대상으로 분류되었습니다.</span><span lang="en">On 13 December 2026, seven of the 17 items needed review. These included four rates and three disclosures.</span></p>
+<div class="monitor">
+<div><b>7</b><span lang="ko">거래 조건</span><span lang="en">Terms</span></div>
+<div><b>10</b><span lang="ko">안내 항목</span><span lang="en">Disclosures</span></div>
+<div><b>7</b><span lang="ko">재검토 대상</span><span lang="en">Manual checks</span></div>
+</div>
+<nav><a href="#terms">01 <span lang="ko">조건 비교</span><span lang="en">Terms</span></a><a href="#text">02 <span lang="ko">안내 검색</span><span lang="en">Text search</span></a><a href="#flow">03 <span lang="ko">처리 순서</span><span lang="en">Workflow</span></a><a href="#run">04 <span lang="ko">실행</span><span lang="en">Run</span></a></nav>
+</section>
+<section id="terms">
+<h2>01　<span lang="ko">금리 4건을 모두 확인하는 이유</span><span lang="en">Why check all four rates?</span></h2>
+<p><span lang="ko">홈페이지 금리표 조회일은 2026년 12월 13일입니다. 설명서 작성일과 다르고 홈페이지 상단 금리의 적용일은 알 수 없습니다. 아래 수치는 실행 당시의 기록입니다.</span><span lang="en">The website rate table shows a query date of 13 December 2026. The PDF has an earlier date. The start date for the rate at the top of the page is unknown. These values come from the saved run.</span></p>
+<table>
+<thead><tr><th><span lang="ko">항목</span><span lang="en">Item</span></th><th><span lang="ko">홈페이지</span><span lang="en">Website</span></th><th>PDF p. 1</th><th><span lang="ko">결과</span><span lang="en">Result</span></th></tr></thead>
+<tbody>
+<tr><th><span lang="ko">가입기간</span><span lang="en">Term</span></th><td><span lang="ko">12개월</span><span lang="en">12 months</span></td><td><span lang="ko">12개월</span><span lang="en">12 months</span></td><td><span lang="ko">일치</span><span lang="en">Match</span></td></tr>
+<tr><th><span lang="ko">최소 금액</span><span lang="en">Minimum</span></th><td><span lang="ko">100만원</span><span lang="en">KRW 1 million</span></td><td><span lang="ko">100만원</span><span lang="en">KRW 1 million</span></td><td><span lang="ko">일치</span><span lang="en">Match</span></td></tr>
+<tr><th><span lang="ko">최대 금액</span><span lang="en">Maximum</span></th><td><span lang="ko">50억원</span><span lang="en">KRW 5 billion</span></td><td><span lang="ko">50억원</span><span lang="en">KRW 5 billion</span></td><td><span lang="ko">일치</span><span lang="en">Match</span></td></tr>
+<tr><th><span lang="ko">상단 기본금리</span><span lang="en">Base rate at top</span></th><td>2.00%</td><td>2.3%</td><td><span lang="ko">차이</span><span lang="en">Different</span></td></tr>
+<tr><th><span lang="ko">표의 약정금리</span><span lang="en">Contract rate in table</span></th><td>2.30%</td><td>2.3%</td><td><span lang="ko">명칭 확인</span><span lang="en">Check labels</span></td></tr>
+<tr><th><span lang="ko">최고금리</span><span lang="en">Maximum rate</span></th><td>3.45%</td><td>3.60%</td><td><span lang="ko">차이</span><span lang="en">Different</span></td></tr>
+<tr><th><span lang="ko">거래감사 우대금리</span><span lang="en">Bonus rate</span></th><td>1.45%</td><td>1.30%</td><td><span lang="ko">차이</span><span lang="en">Different</span></td></tr>
+</tbody></table>
+<aside><span lang="ko">2.30%와 2.3%는 같은 수치입니다. 홈페이지 표는 만기지급식 약정금리로, 설명서는 기본이율로 표기합니다. 두 명칭의 의미와 적용일을 확인하세요.</span><span lang="en">The values 2.30% and 2.3% are equal. The table gives the contract rate for payment at maturity. The PDF gives the base rate. Check the meaning of each label. Check the applicable dates.</span></aside>
+<p><span lang="ko">설명서는 가입일에 고시한 기본이율을 적용하며 중도해지 시 우대이율을 제외한다고 설명합니다. 표시값만으로 오류 여부나 현재 적용금리를 판단할 수 없습니다.</span><span lang="en">The PDF specifies the base rate for the day the account opens. It excludes the bonus for early closure. The values alone cannot show an error or the current rate.</span></p>
+<a href="../evidence/conditions.csv"><span lang="ko">홈페이지와 설명서 발췌 대조</span><span lang="en">Compare the source extracts</span> ↗ CSV</a>
+</section>
+<section id="text">
+<h2>02　<span lang="ko">대조가 필요한 안내 3건</span><span lang="en">Three disclosures to review</span></h2>
+<p><span lang="ko">설명서 본문과 이미지 인식 결과에서 같은 쪽에 검색된 8건 중 2건은 문구가 같고 5건은 핵심 조건이 같았습니다. 기본이율은 이미지 인식 결과에 ‘세전’이 빠져 재검토 대상으로 남았습니다.</span><span lang="en">PDFKit and Vision OCR found eight items on the same page. Two had matching text and five had equivalent terms. The OCR result for the base rate omitted the tax basis, so the item needs review.</span></p>
+<table>
+<thead><tr><th><span lang="ko">검색 항목</span><span lang="en">Search item</span></th><th><span lang="ko">본문 쪽</span><span lang="en">PDF page</span></th><th><span lang="ko">OCR 쪽</span><span lang="en">OCR page</span></th></tr></thead>
+<tbody>
+<tr><th><span lang="ko">가입기간</span><span lang="en">Term</span></th><td>1</td><td>1</td></tr>
+<tr><th><span lang="ko">기본이율</span><span lang="en">Base rate</span></th><td>1</td><td>1</td></tr>
+<tr><th><span lang="ko">우대이율 조건</span><span lang="en">Bonus conditions</span></th><td>1</td><td>0</td></tr>
+<tr><th><span lang="ko">중도해지 산식</span><span lang="en">Formula for early closure</span></th><td>2</td><td>0</td></tr>
+</tbody></table>
+<p><span lang="ko">0은 해당 방식으로 검색어를 찾지 못했다는 뜻입니다. 설명서 1쪽에서 우대 조건을, 2쪽에서 산식을 확인하세요. 같은 쪽에서 찾은 경우에도 내용의 완전성과 법적 적합성은 별도로 검토해야 합니다.</span><span lang="en">Zero means that the search found no match. Check the bonus conditions on page 1. Check the formula on page 2. A page match does not prove that the text is complete or meets legal requirements.</span></p>
+<aside><b><span lang="ko">재검토 7건 = 금리 4건 + 내용 재검토 1건 + OCR 재검토 2건</span><span lang="en">7 manual checks = 4 rates + 1 content check + 2 OCR checks</span></b><br>
+<span lang="ko">근거가 부족한 3건은 초안 생성을 건너뛰었습니다. 나머지 7건은 Apple Intelligence가 꺼져 있어 초안을 생성하지 않았습니다. 모델 비활성은 재검토 건수를 늘리지 않습니다. 창구 안내 예시와 메일은 별도 문장 양식을 사용합니다.</span><span lang="en">The workflow skipped three drafts due to insufficient evidence. Apple Intelligence was off for the other seven. This did not increase the review count. The service uses separate templates for customer guidance and email.</span>
+<a href="../evidence/disclosures.csv"><span lang="ko">10개 항목의 쪽 번호 보기</span><span lang="en">See page numbers for all ten items</span> ↗ CSV</a>
+</section>
+<section id="flow">
+<h2>03　<span lang="ko">원본 수집부터 보고서까지</span><span lang="en">From source files to the report</span></h2>
+<p><a href="../Main.xaml">Main.xaml</a> <span lang="ko">은 설정을 확인하고 아래 순서로 모듈을 호출합니다. 오류가 나면 유형을 구분합니다.</span><span lang="en">checks the settings and calls these modules in sequence. It also classifies errors.</span></p>
+<ol class="flow">
+<li><a href="../workflows/Collect.xaml">Collect.xaml</a> <span lang="ko">공식 주소에서 HTML과 PDF를 받습니다. PDF의 SHA-256 해시를 승인된 값과 대조합니다.</span><span lang="en">The module gets the HTML and PDF from the bank. It checks the PDF against the approved SHA-256 value.</span></li>
+<li><a href="../workflows/Ocr.xaml">Ocr.xaml</a> <a href="../OCR.swift">OCR.swift</a> <span lang="ko">가 본문과 OCR 결과를 쪽별로 저장합니다.</span><span lang="en">saves the PDF text and the OCR text for each page.</span></li>
+<li><a href="../workflows/Search.xaml">Search.xaml</a> <span lang="ko">두 텍스트에서 체크리스트의 검색어를 따로 찾습니다. 한 쪽에서 최대 24줄을 한 구간으로 검사합니다.</span><span lang="en">The module searches each text separately. It examines up to 24 consecutive lines on one page for all required terms.</span></li>
+<li><a href="../workflows/Compare.xaml">Compare.xaml</a> <span lang="ko">홈페이지와 PDF 1쪽 본문을 대조합니다. 금액은 원 단위로 바꾸고 금리는 십진수로 비교합니다.</span><span lang="en">The module compares the website with the text on page 1. It converts amounts to won and compares rates as decimal numbers.</span></li>
+<li><a href="../workflows/Review.xaml">Review.xaml</a> <span lang="ko">같은 쪽의 문구와 핵심 조건을 대조하고 실습 기준의 질문과 출처를 확인합니다. 본문 발췌가 없으면 OCR을 사용합니다.</span><span lang="en">The module compares text and key terms on the same page. It checks the question and source for each criterion. It uses OCR if no PDF text is available.</span></li>
+<li><a href="../workflows/Generate.xaml">Generate.xaml</a> <span lang="ko">기준과 발췌문이 있고 같은 쪽의 문구나 핵심 조건이 일치할 때만 기기 내 모델에 초안을 요청합니다. 초안은 판정에 쓰지 않습니다.</span><span lang="en">The local model needs a valid criterion, an extract and a match in wording or terms on the same page to make a draft. Drafts do not affect the result.</span></li>
+<li><a href="../workflows/Report.xaml">Report.xaml</a> <span lang="ko">비교 결과와 발췌문을 보고서로 만들고 재검토 목록을 따로 저장합니다.</span><span lang="en">The module writes the results and extracts to the report. It saves a separate list for manual checks.</span></li>
+</ol>
+<a href="../data/checklist.csv"><span lang="ko">검색어</span><span lang="en">Search terms</span></a> · <a href="../data/criteria.md"><span lang="ko">실습 기준</span><span lang="en">Review criteria</span></a> · <a href="../RAG.swift"><span lang="ko">기기 내 초안 생성</span><span lang="en">Local drafts</span></a>
+</section>
+<section id="run">
+<h2>04　<span lang="ko">결과 확인과 실행 방법</span><span lang="en">How to check the results and run the project</span></h2>
+<p><span lang="ko">저장된 실행 로그에서 비교값과 검색 결과를 확인할 수 있습니다. 직접 실행하려면 macOS 26, Swift 개발 도구, .NET 8 SDK, Python 3, Node.js 18 이상, npm, Chrome과 인터넷 연결이 필요합니다.</span><span lang="en">The saved log shows the values and search results. A new run requires macOS 26, Swift development tools, the .NET 8 SDK, Python 3, Node.js 18 or later, npm, Chrome and internet access.</span></p>
+<a href="../evidence/run.txt"><span lang="ko">저장된 실행 로그 열기</span><span lang="en">Open the saved log</span> ↗</a>
+<h3><span lang="ko">웹 화면에서 점검하기</span><span lang="en">Use the web interface</span></h3>
+<p><span lang="ko">서비스가 실행 중이면 위의 로컬 점검 서비스 링크를 사용하세요. 처음 시작할 때는 Python 3를 추가로 준비하고 프로젝트 루트에서 다음 명령을 실행하세요.</span><span lang="en">If the service is running, use the link above. For the first start, install Python 3. Run this command in the project directory.</span></p>
+<pre>npm --prefix automation ci
+python3 service/server.py</pre>
+<a href="#use"><span lang="ko">웹 화면 사용 순서로 돌아가기</span><span lang="en">Return to the instructions</span></a>
+<h3><span lang="ko">명령줄에서 직접 점검하기</span><span lang="en">Run a check from the command line</span></h3>
+<p><span lang="ko">새 실행은 기존 결과 파일을 교체합니다. 프로젝트 루트에서 한 번에 한 작업만 실행하세요.</span><span lang="en">A new run replaces the output files. Run only one job at a time from the project directory.</span></p>
+<pre>export PATH="$HOME/.dotnet:$PATH"
+npm --prefix automation ci
+dotnet run --project tests/Verify.csproj -- --run</pre>
+<p><span lang="ko">완료 로그가 없으면 이전 파일이 남아 있을 수 있습니다. 실행 성공을 확인한 뒤 미리보기를 만드세요.</span><span lang="en">If the log has no completion message, old files can remain. After a successful run, make the preview.</span></p>
+<pre>swift preview/build.swift
+open preview.html</pre>
+<ol>
+<li><span lang="ko">미리보기에서 ‘확인 필요’를 선택하세요.</span><span lang="en">Select “확인 필요” in the preview.</span></li>
+<li><span lang="ko">재검토 목록을 원문과 대조하세요.</span><span lang="en">Compare the items in the list with the source documents.</span> <code>recheck.csv</code></li>
+<li><span lang="ko">통합 보고서에서 출처와 발췌를 확인하세요.</span><span lang="en">Check the sources and extracts in the report.</span> <code>review.md</code></li>
+</ol>
+<p><code>comparison.csv</code> — <span lang="ko">거래 조건</span><span lang="en">Terms</span>　<code>report.csv</code> — <span lang="ko">안내 검색</span><span lang="en">Disclosure search</span></p>
+<a href="../README.md"><span lang="ko">설치 환경과 예외 처리</span><span lang="en">Setup and error handling</span> ↗ README</a>
+</section>
+</main>
+<footer>
+<a href="https://www.asd-ste100.org/assets/files/ASD-STE100_ISSUE9.pdf">ASD-STE100 Issue 9 · PDF</a>
+<p><span lang="ko">영어판은 능동태, 짧은 문장, 문장당 한 가지 지시 원칙을 참고했습니다(규칙 3.6, 4.1, 5.1–5.3). 승인 어휘와 전체 규칙에 대한 정식 준수 검증은 하지 않았습니다. 한국어판은 이해를 돕는 번역입니다.</span><span lang="en">The English guide uses short sentences, active verbs and one instruction per sentence (rules 3.6, 4.1 and 5.1 to 5.3). It has no formal check against the full dictionary and all rules. The Korean translation helps readers understand the example.</span></p>
+</footer>
+<script>
+const buttons = document.querySelectorAll('[data-code]')
+for (const button of buttons) {
+  button.addEventListener('click', () => {
+    const language = button.dataset.code
+    document.documentElement.lang = language
+    for (const screenshot of document.querySelectorAll('figure img')) {
+      screenshot.alt = screenshot.dataset[language]
+    }
+    document.title = language === 'ko' ? 'BNK경남은행 금융상품 점검 자동화 RPA · 프로젝트 안내' : 'BNK Kyongnam Bank Product Check RPA · Project guide'
+    for (const option of buttons) {
+      option.setAttribute('aria-pressed', String(option === button))
+    }
+  })
+}
+</script>
+</body>
+</html>

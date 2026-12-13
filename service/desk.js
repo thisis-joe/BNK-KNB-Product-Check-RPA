@@ -1,0 +1,993 @@
+'use strict';
+const $ = id => document.getElementById(id);
+const text = (id, value) => { if ($(id).textContent !== value) $(id).textContent = value; };
+const label = (id, value) => { $(id).querySelector('span').textContent = value; };
+const active = (id, value) => $(id).setAttribute('aria-pressed', String(value));
+const ops = $('ops'), mail = $('mail');
+let desk, state, selected, timer, generation = 0;
+let posting = false, requestError = false, online = false, opsRequest = 0;
+const enabledProduct = '0000211861';
+let productId = enabledProduct, deposit = true, legacy = false, chooseProduct;
+const endpoint = () => '/api/deposits/' + productId;
+const reviews = () => desk.items.filter(item => item.pending);
+const blocked = () => productId !== enabledProduct || !online || posting || state.running || state.failed || state.inspection !== desk.id;
+
+async function read(path) {
+  const response = await fetch(path);
+  if (!response.ok) throw Error();
+  return response.json();
+}
+function showProduct() {
+  const available = deposit;
+  $('alert').hidden = !available || !$('alert').textContent;
+  $('intro').hidden = !available || !!desk;
+  $('desk').hidden = !available || !desk;
+  $('other').hidden = available;
+}
+const searchKey = value => value.replace(/\s/g, '').toLowerCase();
+
+function productOption(product, query, index) {
+  const option = document.createElement('div');
+  option.id = 'product-' + index;
+  option.dataset.id = product.id;
+  option.setAttribute('role', 'option');
+  option.setAttribute('aria-selected', String(product.id === productId));
+  const name = document.createElement('span');
+  if (query) {
+    const key = product.key;
+    // Map compact search positions back to the original spelling and spaces.
+    const offsets = Array.from(product.name.matchAll(/\S/g), match => match.index);
+    let start = 0;
+    for (let at = key.indexOf(query); at !== -1; at = key.indexOf(query, at + query.length)) {
+      const end = offsets[at + query.length - 1] + 1;
+      const match = document.createElement('strong');
+      match.textContent = product.name.slice(offsets[at], end);
+      name.append(product.name.slice(start, offsets[at]), match);
+      start = end;
+    }
+    name.append(product.name.slice(start));
+  } else {
+    name.textContent = product.name;
+  }
+  const group = document.createElement('small');
+  group.textContent = product.group;
+  option.append(name, group);
+  return option;
+}
+
+async function loadProducts() {
+  const search = $('find'), group = $('productGroup'), list = $('product');
+  const popup = $('productPopup'), toggle = $('toggleSearch'), clear = $('clearSearch');
+  try {
+    const products = await read('/api/products');
+    const byId = new Map(products.map(p => [p.id, {...p, key:searchKey(p.name)}]));
+    if (!byId.has(enabledProduct) || byId.size !== products.length) throw Error();
+    for (const value of new Set(products.map(p => p.group))) group.add(new Option(value, value));
+    let cursor = null;
+    function highlight(option) {
+      cursor?.classList.remove('focused');
+      cursor = option;
+      if (cursor) {
+        cursor.classList.add('focused');
+        search.setAttribute('aria-activedescendant', cursor.id);
+        cursor.scrollIntoView({block:'nearest'});
+      } else {
+        search.removeAttribute('aria-activedescendant');
+      }
+    }
+    function expand(open) {
+      popup.hidden = !open;
+      search.setAttribute('aria-expanded', String(open));
+      toggle.setAttribute('aria-label', open ? '상품 목록 닫기' : '상품 목록 열기');
+      if (!open) highlight(null);
+    }
+    function render() {
+      highlight(null);
+      const query = searchKey(search.value);
+      const options = [];
+      const category = group.value;
+      for (const product of byId.values()) {
+        if (category && product.group !== category) continue;
+        if (product.key.includes(query)) options.push(productOption(product, query, options.length));
+      }
+      list.replaceChildren(...options);
+      list.scrollTop = 0;
+      $('emptySearch').hidden = options.length > 0;
+      clear.hidden = !search.value;
+      text('count', (query || group.value ? '검색 ' : '전체 ') + options.length.toLocaleString('ko-KR') + '개');
+    }
+    function choose(id) {
+      const product = byId.get(id);
+      if (!product) return;
+      if (mail.open) mail.close();
+      if ($('audit').open) $('audit').close();
+      const changed = productId !== id;
+      productId = id;
+      deposit = product.group === '예금' && (!legacy || id === enabledProduct);
+      if (changed) {
+        ++generation;
+        clearTimeout(timer);
+        state = desk = selected = version = attachment = null;
+        $('run').disabled = $('rerun').disabled = $('notify').disabled = true;
+        text('progress','점검 내역 조회 중…');
+        alertUser('');
+        for (const el of document.querySelectorAll('#intro h1, #desk h1')) el.textContent = product.name;
+        text('deskNumber', product.id);
+        $('returnHome').hidden = id === enabledProduct;
+        for (const id of ['image','snapshot']) $(id).removeAttribute('src');
+        delete $('image').dataset.page;
+      }
+      list.querySelector('[aria-selected=true]')?.setAttribute('aria-selected', 'false');
+      list.querySelector(`[data-id="${CSS.escape(id)}"]`)?.setAttribute('aria-selected', 'true');
+      expand(false);
+      if (id !== enabledProduct) {
+        text('category', product.group);
+        text('productName', product.name);
+        const source = product.group === '펀드' ? '펀드 운용보고서 및 설명서' : '금융상품몰';
+        const code = /^(?:\d{10}|[A-Z0-9]{12})$/.test(product.id) ? ' · ' + product.id : '';
+        text('reference', '경남은행 ' + source + code + ' · 2026.12.13 수집');
+      }
+      showProduct();
+      if (changed && deposit) return poll();
+    }
+    chooseProduct = choose;
+    $('returnHome').onclick = () => choose(enabledProduct);
+    search.onclick = () => expand(true);
+    function updateResults() {
+      expand(true);
+      render();
+    }
+    search.oninput = group.onchange = updateResults;
+    group.onpointerdown = () => expand(false);
+    clear.onclick = () => {
+      search.value = '';
+      search.focus();
+      updateResults();
+    };
+    toggle.onclick = () => {
+      search.focus();
+      expand(popup.hidden);
+    };
+    search.onkeydown = event => {
+      if (event.isComposing || event.keyCode === 229) return;
+      const down = event.key === 'ArrowDown';
+      if (down || event.key === 'ArrowUp') {
+        event.preventDefault();
+        expand(true);
+        const next = down ? cursor?.nextElementSibling : cursor?.previousElementSibling;
+        highlight(next || cursor || (down ? list.firstElementChild : list.lastElementChild));
+      } else if (event.key === 'Enter' && !popup.hidden) {
+        event.preventDefault();
+        const option = cursor || list.firstElementChild;
+        if (option) choose(option.dataset.id);
+      }
+    };
+    const picker = search.closest('.picker');
+    picker.onkeydown = event => {
+      if (!event.isComposing && (event.key === 'Escape' || event.key === 'Tab')) expand(false);
+    };
+    picker.onfocusout = event => {
+      if (!picker.contains(event.relatedTarget)) expand(false);
+    };
+    document.addEventListener('pointerdown', event => {
+      if (!picker.contains(event.target)) expand(false);
+    });
+    // Keep focus on the input until the option click is handled.
+    popup.onmousedown = toggle.onmousedown = clear.onmousedown = event => event.preventDefault();
+    list.onclick = event => {
+      const option = event.target.closest('[role=option]');
+      if (option) choose(option.dataset.id);
+    };
+    $('back').onclick = () => { choose(enabledProduct); search.focus(); };
+    render();
+    search.disabled = group.disabled = toggle.disabled = false;
+  } catch {
+    text('count', '상품 목록을 불러오지 못했습니다.');
+  }
+}
+function alertUser(value) {
+  text('alert', value);
+  $('alert').hidden = !deposit || !value;
+}
+let page = 1, zoom = 100, webZoom = 100;
+let version = null, attachment = null;
+
+let anchor = null;
+
+// Match the currently displayed PDF only. Related clauses do not prove a numerical rate.
+function findAnchor(doc, type) {
+  const name = selected.name;
+  if (type === 'description' && !attachment && selected.page && Number.isFinite(selected.y) && selected.y >= 0 && selected.y <= 1)
+    return {page:selected.page, y:selected.y, start:selected.start};
+  if (!doc?.locations || version?.unverified?.includes(type)) return null;
+  const rules = [
+    [/최[소저]\s*가입금액/, ['최저가입금액','가입금액','계약금액']],
+    [/최대\s*가입금액/, ['최고한도','가입금액','계약금액']],
+    [/가입기간/, ['가입기간','계약기간']],
+    [/가입금액/, ['가입금액','계약금액']],
+    [/가입대상/, ['가입대상']],
+    [/우대/, ['거래감사특별금리','우대이율','우대금리']],
+    [/최고/, ['최고이율','최고금리']],
+    [/약정|기본/, ['기본이율','기본금리','이율적용','적용이율','적용금리']],
+    [/이자 지급/, ['이자지급방법','이자지급방식']],
+    [/중도해지/, ['중도해지이율']],
+    [/만기 후/, ['만기후이율']],
+    [/예금자보호/, ['예금자보호법']],
+    [/민원/, ['고객센터']]
+  ];
+  const words = rules.find(([pattern]) => pattern.test(name))?.[1] || [];
+  const hit = words.map(w => doc.locations[w]).find(Boolean);
+  if (hit) return hit;
+  if (type === 'terms' && /최고/.test(name) && doc.locations['이율에더하여'])
+    return {...doc.locations['이율에더하여'], related:true};
+  return null;
+}
+
+function documentTools(doc, type) {
+  anchor = findAnchor(doc, type);
+  $('locate').disabled = !anchor;
+  text('anchorNote', !anchor ? '위치 미확인' : anchor.related ? '관련 조항 · 최고금리 수치 미확인' :
+    type === 'terms' ? '관련 조항 · '+anchor.page+'쪽' : '');
+  $('mark').title = 'PDF 본문에서 찾은 위치' + (anchor?.word ? ' · '+anchor.word : '');
+  const download = $('download');
+  download.hidden = !doc?.download;
+  download.removeAttribute('href');
+  if (doc?.download) {
+    const title = type === 'terms' ? '특약' : '상품설명서';
+    download.href = doc.download;
+    download.download = desk.product + ' ' + title + '.pdf';
+    download.textContent = title + ' 다운로드';
+  }
+}
+
+function position() {
+  if (!selected) return;
+  const y = page === anchor?.page ? anchor.y : -1;
+  $('mark').hidden = !(y >= 0 && y <= 1);
+  $('mark').style.top = y * 100 + '%';
+  $('mark').style.left = (anchor?.start || .07) * 100 + '%';
+  $('mark').classList.toggle('endLabel', anchor?.start > .07);
+  const paper = $('paper');
+  // Align the selected lines on wide screens, leaving space for surrounding text.
+  // Only position on navigation or load. Each original still scrolls independently.
+  let target = paper.clientHeight * .42;
+  const web = $('webMark');
+  if (web.offsetWidth && paper.getBoundingClientRect().left > $('webPaper').getBoundingClientRect().right) {
+    const rect = web.getBoundingClientRect();
+    const offset = rect.top + rect.height / 2 - paper.getBoundingClientRect().top;
+    if (offset >= 0 && offset <= paper.clientHeight)
+      target = Math.max(55, Math.min(offset, paper.clientHeight - 75));
+  }
+  paper.scrollTop = $('mark').hidden ? 0 : y * $('image').height - target;
+  const center = (paper.scrollWidth - paper.clientWidth) / 2;
+  const labelLeft = $('mark').offsetLeft - $('mark').firstElementChild.offsetWidth;
+  paper.scrollLeft = $('mark').hidden || anchor?.start > .07 ? center : Math.min(center, labelLeft);
+}
+function showPage(n) {
+  const serial = attachment || (desk.batch && desk.audit.products[0].files.description);
+  const pages = serial ? desk.audit.documents[serial].pages : desk.pages || [];
+  page = n;
+  const available = !!pages[n-1];
+  $('unavailable').hidden = available;
+  $('paper').hidden = $('prev').parentElement.hidden = !available;
+  if (!available) {
+    $('image').removeAttribute('src');
+    delete $('image').dataset.page;
+    text('unavailable','저장된 문서가 없습니다. 홈페이지에서 원문을 확인하세요.');
+    return;
+  }
+  text('unavailable','첨부 원문을 불러오지 못했습니다.');
+  $('prev').disabled = n <= 1;
+  $('next').disabled = n >= pages.length;
+  $('minus').disabled = zoom <= 100;
+  $('plus').disabled = zoom >= 250;
+  text('page', n + ' / ' + pages.length);
+  text('scale', zoom + '%');
+  $('sheet').style.width = zoom + '%';
+  const title = $('documentType').value === 'terms' ? '특약' : '상품설명서';
+  $('paper').setAttribute('aria-label', title + ' 원문');
+  $('image').alt = desk.product + ' ' + title + ' ' + n + '쪽';
+  const key = [desk.id, attachment, n].join('-');
+  if ($('image').dataset.page !== key) {
+    $('image').dataset.page = key;
+    $('image').src = serial ? desk.audit.images[pages[n-1]] : 'data:image/jpeg;base64,' + pages[n-1];
+  }
+  position();
+}
+$('image').onload = position;
+$('image').onerror = () => { $('unavailable').hidden = false; $('paper').hidden = true; };
+new ResizeObserver(() => { if (selected && desk) position(); }).observe($('paper'));
+$('prev').onclick = () => showPage(page-1);
+$('next').onclick = () => showPage(page+1);
+$('minus').onclick = () => { zoom -= 25; showPage(page); };
+$('plus').onclick = () => { zoom += 25; showPage(page); };
+$('locate').onclick = () => { if (anchor) showPage(anchor.page); };
+
+const format = value => /^[0-9]+원$/.test(value) ? Number(value.slice(0,-1)).toLocaleString('ko-KR') + '원' : value;
+// Keep the original identifiers for evidence lookup and normalize only visible labels.
+const rateNames = new Map([
+  ['상단 기본','기본금리'], ['표 약정','약정금리'], ['최고','최고금리'],
+  ['거래감사 우대','거래감사 우대금리'], ['최대 우대','최대 우대금리']
+]);
+function itemTitle(name) {
+  const label = name.replace(/ · (상단|표)$/, '');
+  return rateNames.get(label.replace(/ 금리$/, '')) || label;
+}
+
+function rateReason(item) {
+  const summary = desk.items.find(row => row.name === '기본금리 · 상단');
+  const table = desk.items.find(row => row.name === '약정금리 · 표');
+  if (!summary || !table || (item !== summary && item !== table)) return item.why;
+
+  // Combine only validated rates from the same term and inspection.
+  const rows = [summary, table];
+  const term = summary.excerpts[0].match(/\d+개월/)?.[0];
+  if (!term || !/^\d{4}-\d{2}-\d{2}$/.test(desk.date) ||
+      !rows.every(row => ['표시값 동일', '표시값 차이'].includes(row.state) &&
+        row.excerpts.every(part => part.match(/\d+개월/)?.[0] === term) &&
+        row.values.every(value => /^\d+(?:\.\d+)?%$/.test(value)))) return item.why;
+  const [base, pdf] = summary.values;
+  const [contract, reference] = table.values;
+  if (pdf !== reference) return item.why;
+  const gap = Math.abs(parseFloat(base) - parseFloat(contract));
+  const difference = gap ? `두 수치의 차이는 ${gap.toFixed(2)}%p입니다.` : '두 표시값은 같습니다.';
+  const match = table.state === '표시값 동일' ? '같습니다' : '다릅니다';
+  return `${term} 기준 홈페이지 상단 기본금리는 ${base}, ${desk.date} 조회한 금리표의 만기지급식 약정금리는 ${contract}입니다. ${difference} ` +
+    `설명서 1쪽의 기본이율(${pdf})과 금리표의 약정금리는 수치가 ${match}. 금리표 조회일은 가입일과 다를 수 있어 이 자료만으로 고객의 가입일 고시금리를 확정할 수 없습니다.`;
+}
+
+function webKey(name) {
+  if (name.includes('가입금액')) return 'amount';
+  if (name.includes('가입기간')) return 'period';
+  if (name.includes('우대')) return 'bonus';
+  if (name.includes('약정')) return 'contract';
+  if (name.includes('최고')) return 'max';
+  if (name.includes('기본')) return 'base';
+}
+
+function noticeSource(item) {
+  if (item.group !== '거래 조건') return version?.noticeSources?.[item.name];
+}
+function captureSection(item) {
+  const notice = noticeSource(item);
+  if (notice) return notice.section;
+  return item.section || (item.name.includes('가입') ? 'info' : /약정|우대/.test(item.name) ? 'rates' : 'top');
+}
+
+function locateCapture() {
+  const mark = $('webMark'), paper = $('webPaper');
+  if (mark.hidden || !paper.clientWidth) return;
+  paper.scrollTop = mark.offsetTop - paper.clientHeight * .42;
+  const centered = mark.offsetLeft + (mark.offsetWidth - paper.clientWidth) / 2;
+  paper.scrollLeft = mark.offsetWidth > paper.clientWidth ? 0 : centered + $('snapshotLink').offsetLeft;
+}
+
+function markCapture() {
+  const mark = $('webMark');
+  const key = noticeSource(selected)?.key || webKey(selected.name);
+  const area = version.webMarks?.[$('section').value]?.[key];
+  mark.hidden = !area;
+  if (selected.group !== '거래 조건') {
+    const source = noticeSource(selected);
+    const missing = source && !version.shots[source.section];
+    text('note', missing ? '이 점검에는 해당 구역의 캡처가 없어 관련 화면을 표시합니다.' :
+      !area && $('section').value === source?.section ? '이 캡처에서 해당 문구의 위치를 찾지 못했습니다.' : '');
+  }
+  $('webLocate').disabled = !area && !version.webMarks?.[captureSection(selected)]?.[key];
+  mark.classList.toggle('endLabel', key === 'max');
+  if (!area) return;
+  mark.style.left = area.x * 100 + '%';
+  mark.style.top = (area.y + area.h / 2) * 100 + '%';
+  mark.style.width = area.w * 100 + '%';
+  mark.style.height = area.h * 100 + '%';
+  mark.setAttribute('aria-label', itemTitle(selected.name) + ' 이미지 인식 위치');
+}
+$('webLocate').onclick = () => {
+  if ($('webMark').hidden) {
+    $('section').value = captureSection(selected);
+    showCapture();
+  } else locateCapture();
+};
+$('snapshot').onload = () => {
+  locateCapture();
+  if (version && !$('webMark').hidden && page === anchor?.page) position();
+};
+new ResizeObserver(locateCapture).observe($('snapshotLink'));
+
+function zoomCapture(amount) {
+  webZoom = amount;
+  $('smaller').disabled = amount <= 100;
+  $('larger').disabled = amount >= 250;
+  $('snapshotLink').style.width = amount+'%';
+  locateCapture();
+  text('magnification', amount+'%');
+}
+function showCapture() {
+  const section = $('section');
+  const src = desk.audit.images[version.shots[section.value]];
+  $('noCapture').hidden = !!src;
+  $('webPaper').hidden = !src;
+  $('snapshot').alt = version.id + ' ' + (section.selectedOptions[0]?.text || '') + ' 캡처';
+  if (src) $('snapshot').src = src;
+  $('webPaper').scrollTo(0,0);
+  markCapture();
+  zoomCapture(100);
+}
+$('section').onchange = showCapture;
+$('smaller').onclick = () => zoomCapture(webZoom-25);
+$('larger').onclick = () => zoomCapture(webZoom+25);
+$('snapshot').onerror = () => { $('webLocate').disabled = true; $('noCapture').hidden = false; $('webPaper').hidden = true; };
+
+function showDocument() {
+  const type = $('documentType').value;
+  const serial = version.files[type];
+  if (!serial) {
+    documentTools(null, type);
+    text('edition','첨부 미확인');
+    attachment = null;
+    showPage(0);
+    return;
+  }
+  attachment = serial === desk.audit.products[0].files.description ? null : serial;
+  documentTools(desk.audit.documents[serial], type);
+  const terms = type === 'terms';
+  const stamp = terms ? version.fields.revision : version.fields.edition;
+  const source = version.unverified?.includes(type) ? '표제 미확인 · 비교 제외' :
+    (terms ? '제·개정 ' : '작성 ') + (stamp || '미확인');
+  text('edition', source + (desk.batch ? '' : ' · ' + serial));
+  zoom = 100;
+  showPage(anchor?.page || 1);
+}
+$('documentType').onchange = showDocument;
+function productURL(row) {
+  try {
+    const url = new URL(row.url);
+    if (url.origin === 'https://m.knbank.co.kr' && url.pathname === '/ib20/mnu/MBWSFM020101000' &&
+        url.searchParams.get('fnc_prd_no') === row.id) return url.href;
+  } catch { /* No public URL in older captures. */ }
+  return null;
+}
+
+function showVersion() {
+  const audit = desk.audit;
+  version = audit.products[$('version').selectedIndex];
+  const f = version.fields;
+  const documents = $('documentType');
+  for (const option of documents.options) option.disabled = !version.files[option.value];
+  if (!version.files[documents.value]) documents.value = version.files.description ? 'description' : version.files.terms ? 'terms' : 'description';
+  for (const option of $('section').options) option.disabled = !version.shots[option.value];
+  const notice = noticeSource(selected);
+  if (notice) {
+    const fallback = ['maturity','early'].includes(notice.section) ? 'rates' : 'info';
+    $('section').value = version.shots[notice.section] ? notice.section : fallback;
+  }
+  if ($('section').selectedOptions[0]?.disabled) {
+    $('section').value = Array.from($('section').options).find(o => !o.disabled)?.value || 'top';
+  }
+  const multiple = audit.products.length > 1;
+  $('version').hidden = !multiple;
+  const alternate = version !== audit.products[0];
+  const alerts = alternate ? [
+    '비교용 공시입니다. 상담 문구는 점검 대상 '+audit.products[0].id+' 기준입니다.',
+    ...version.warnings
+  ] : [...audit.errors, ...version.warnings.filter(message=>/오류|실패|누락|불일치/.test(message))];
+  text('difference', alerts.join(' '));
+  text('auditTitle', '공시 상세 · '+version.id);
+  text('dates', '홈페이지 제·개정 '+(f.webRevision || '미확인')+' · 설명서 작성 '+(f.edition || '미확인'));
+  text('effective', '특약 제·개정 '+(f.revision || '미확인')+' · 시행 '+(f.effective || '미확인')+' · 기존 가입자 '+(f.existing || '미확인'));
+  const change = version.differences?.length ? ['점검 대상과 다른 항목 · '+version.differences.map(itemTitle).join(', ')] : [];
+  text('auditWarnings', [...audit.errors,...version.warnings,...change].join('\n').replaceAll('상단 기본과 표 약정의 차이','기본금리와 약정금리의 차이'));
+  text('rateTerm', f.months ? f.months+'개월' : f.balance ? '잔액 기준' : '기간 미확인');
+  const rows = $('auditRows');
+  rows.replaceChildren();
+  for (const check of version.checks) {
+    const row = rows.insertRow();
+    if (check.status !== '수치 동일') row.className = 'flag';
+    const rider = /우대/.test(check.label) ? check.terms : '—';
+    for (const value of [itemTitle(check.label), check.web, check.pdf, rider, check.status])
+      row.insertCell().textContent = value || '미확인';
+  }
+  const url = productURL(version);
+  for (const link of [$('homeLink'), $('snapshotLink')]) {
+    if (url) {
+      link.href = url;
+      link.title = '경남은행 상품 페이지 열기 · '+version.id+' (새 창)';
+    } else {
+      link.removeAttribute('href');
+      link.removeAttribute('title');
+    }
+  }
+  $('homeLink').hidden = !url;
+  text('sourceTitle', (url ? ' ' : '홈페이지 ')+'캡처');
+  text('note', '기본이율 기준 '+(f.basis || '미확인')+' · 개인별 적용금리는 확정할 수 없습니다.');
+  showCapture();
+  showDocument();
+}
+$('version').onchange = showVersion;
+
+function showSources(item, condition) {
+  const captured = !!desk.audit?.products?.[0]?.shots && Object.keys(desk.audit.products[0].shots).length > 0;
+  if ($('audit').open) $('audit').close();
+  $('sourceOptions').hidden = !captured || !condition;
+  text('difference', '');
+  $('captures').hidden = $('documentType').hidden = !captured;
+  $('noticeScope').hidden = condition || !captured;
+  $('documentType').value = 'description';
+  version = attachment = null;
+  $('webRows').hidden = !condition || captured;
+  $('extracts').hidden = condition;
+  $('extracts').open = !condition && !captured;
+  if (!condition) {
+    for (const [index, id] of ['excerpt', 'recognized'].entries()) {
+      text(id, item.excerpts[index].replace(/[\uE000-\uF8FF]/g, '').trim() || '검색 조건을 충족하는 문구를 찾지 못했습니다.');
+    }
+  }
+  if (captured) {
+    $('version').replaceChildren(...desk.audit.products.map((row,i) =>
+      new Option((i ? '비교용 · ' : '점검 대상 · ')+row.id,row.id)));
+    $('section').value = captureSection(item);
+    showVersion();
+    return;
+  }
+  $('homeLink').hidden = true;
+  $('homeLink').removeAttribute('href');
+  $('snapshotLink').removeAttribute('href');
+  const audit = desk.audit;
+  const doc = audit?.documents[audit.products[0].files.description];
+  documentTools(doc, 'description');
+  text('sourceTitle', condition ? '홈페이지 발췌 · ' + desk.date + ' 조회' : '본문과 이미지 인식 결과');
+  text('edition', '상품설명서 · ' + desk.edition + ' 작성');
+  text('note', item.note);
+  if (condition) {
+    const rows = $('webRows');
+    rows.replaceChildren();
+    const hint = document.createElement('p');
+    hint.textContent = '이 점검에는 원문 캡처가 없어 저장된 발췌를 표시합니다.';
+    rows.append(hint);
+    const groups = [
+      ['상품 상단', ['기본금리 · 상단', '최고금리']],
+      ['금리표 · 적용이율', ['약정금리 · 표','우대금리']],
+      ['가입 조건', ['가입기간','최소 가입금액','최대 가입금액']]
+    ];
+    if (groups[2][1].includes(item.name)) groups.unshift(groups.pop());
+    for (const [group, names] of groups) {
+      const heading = document.createElement('h4');
+      heading.textContent = group;
+      rows.append(heading);
+      for (const name of names) {
+        const entry = desk.items.find(x => x.group === item.group && x.name === name);
+        if (!entry) continue;
+        const row = document.createElement('div'), value = document.createElement('b');
+        row.className = 'sourceRow';
+        row.setAttribute('aria-current', String(entry === item));
+        const [extract] = entry.excerpts;
+        const term = extract.match(/(\d+개월)/)?.[1];
+        let title = name.split(' · ')[0];
+        if (term && extract.includes('세전')) title += ' · 세전, ' + term;
+        if (extract.includes('만기지급식')) title += ' · 만기지급식' + (term ? ', ' + term : '');
+        if (extract.includes('거래감사')) title += ' · 거래 감사 특별금리';
+        value.textContent = format(entry.values[0]);
+        row.append(title, value);
+        rows.append(row);
+        if (extract.includes('중도해지시우대이율은제공되지않습니다')) {
+          const hint = document.createElement('p');
+          hint.textContent = '중도해지 시 우대이율은 제공되지 않습니다.';
+          rows.append(hint);
+        }
+      }
+    }
+  } else {
+    text('sourceTitle', '홈페이지 캡처');
+    text('note', '이 점검에는 저장된 홈페이지 캡처가 없습니다.');
+  }
+  zoom = 100;
+  showPage(anchor?.page || item.page || 1);
+}
+
+function renderPhrase(script) {
+  const phrase = $('phrase');
+  phrase.replaceChildren();
+  let start = 0;
+  for (const match of script.matchAll(/\d+(?:,\d{3})*(?:\.\d+)?(?:%p?|개월|원)?/g)) {
+    const number = document.createElement('strong');
+    number.textContent = match[0];
+    phrase.append(script.slice(start, match.index), number);
+    start = match.index + match[0].length;
+  }
+  phrase.append(script.slice(start));
+}
+
+function select(item, move = false) {
+  selected = item;
+  const condition = item.group === '거래 조건';
+  for (const row of $('list').querySelectorAll('button')) {
+    row.setAttribute('aria-current', String(row.value === String(desk.items.indexOf(item))));
+  }
+  const title = itemTitle(item.name);
+  text('item', title);
+  setBadge($('tag'), item);
+  text('reason', item.pending ? '확인이 필요한 이유' : '자동 대조 완료');
+  text('why', condition ? rateReason(item) : item.why);
+  renderPhrase(item.script.replace(item.name, title));
+  text('feedback', '');
+  showSources(item, condition);
+  if (move) {
+    if (matchMedia('(max-width:820px)').matches) {
+      $('item').focus({preventScroll:true});
+      $('item').scrollIntoView({block:'start'});
+    }
+  }
+}
+const filters = ['pending', 'matched', 'context'];
+function category(item) {
+  if (item.pending) return 'pending';
+  return item.state === '일치' ? 'matched' : 'context';
+}
+
+function setBadge(badge, item) {
+  const mode = category(item);
+  badge.className = item.pending ? 'tag review' : 'tag ' + mode;
+  // Older inspections can still carry the previous display labels.
+  badge.textContent = item.pending ? item.label : $(mode).querySelector('span').textContent;
+}
+
+function filter(mode) {
+  const items = desk.items.filter(item => category(item) === mode);
+  for (const id of filters) active(id, mode === id);
+  $('list').replaceChildren();
+  let group;
+  for (const item of items) {
+    if (group !== item.group) {
+      group = item.group;
+      const title = document.createElement('h3');
+      title.textContent = group;
+      $('list').append(title);
+    }
+    const row = document.createElement('button'), tag = document.createElement('span');
+    setBadge(tag, item);
+    row.value = desk.items.indexOf(item);
+    row.append(itemTitle(item.name), tag);
+    row.onclick = () => select(item, true);
+    $('list').append(row);
+  }
+  select(items.includes(selected) ? selected : items[0]);
+  const list = $('list'), current = list.querySelector('[aria-current=true]');
+  list.scrollTop = current.offsetTop - list.offsetTop - list.clientHeight / 2;
+}
+for (const id of filters) $(id).onclick = () => filter(id);
+$('copy').onclick = async () => {
+  const item = selected;
+  try {
+    await navigator.clipboard.writeText($('phrase').textContent);
+    if (item === selected) text('feedback', '안내 문구를 복사했습니다.');
+  } catch {
+    if (item !== selected) return;
+    getSelection().selectAllChildren($('phrase'));
+    text('feedback', '선택한 문구를 복사해 주세요. (⌘C 또는 Ctrl+C)');
+  }
+};
+
+$('showAudit').onclick = () => $('audit').showModal();
+for (const dialog of [mail, ops, $('audit')]) {
+  dialog.querySelectorAll('.close').forEach(button => button.onclick = () => dialog.close());
+  const outside = event => {
+    const r = dialog.getBoundingClientRect();
+    return event.clientX < r.left || event.clientX > r.right || event.clientY < r.top || event.clientY > r.bottom;
+  };
+  let backdrop = false;
+  dialog.onpointerdown = event => { backdrop = outside(event); };
+  dialog.onclick = event => { if (backdrop && outside(event)) dialog.close(); };
+}
+function renderMail() {
+  const m = desk.mail;
+  const locked = blocked() || !['idle', 'failed'].includes(state.delivery) || !!m.error;
+  $('send').hidden = !m.ready || ['sent', 'unknown'].includes(state.delivery);
+  $('send').disabled = locked;
+  $('draft').hidden = locked;
+  $('draft').classList.toggle('primary', !m.ready);
+  const notices = {
+    sending:'메일을 보내고 있습니다.',
+    sent:'메일 서버가 발송 요청을 접수했습니다.',
+    unknown:'접수 여부를 확인할 수 없습니다. 중복 발송을 막기 위해 재전송을 중지했습니다. 담당자에게 수신 여부를 확인하세요.',
+    failed:'발송에 실패했습니다. 메일 설정을 확인한 뒤 다시 시도하거나 초안을 저장하세요.'
+  };
+  const normal = m.ready ? '확인 필요 항목 전체를 한 통의 메일로 보냅니다.' :
+    '자동 발송이 설정되지 않았습니다. 첨부가 포함된 초안(.eml)을 메일 앱에서 열어 수신자를 확인하고 보내세요.';
+  text('notice', !online ? '연결이 끊겼습니다. 복구 후 발송 상태를 확인하세요.' :
+    posting ? '메일을 보내고 있습니다.' : blocked() ? '현재 이 결과로는 발송할 수 없습니다. 최신 점검을 확인하세요.' :
+    m.error || notices[state.delivery] || (requestError ? '발송 요청을 확인하지 못했습니다. 현재 접수된 내역이 없습니다.' : normal));
+}
+$('notify').onclick = () => {
+  if (productId !== enabledProduct || !desk?.mail) return;
+  const m = desk.mail;
+  $('sender').hidden = $('from').hidden = !m.sender;
+  text('sender', m.sender);
+  text('recipient', m.to || '상품 담당자 · 메일 앱에서 주소 입력');
+  text('subject', m.subject);
+  text('body', m.body);
+  $('files').hidden = !!m.error;
+  text('csv', m.attachments[0]);
+  text('report', m.attachments[1] + ' ↗');
+  $('report').href = '/report/' + desk.id;
+  $('draft').href = '/draft/' + desk.id;
+  renderMail();
+  mail.showModal();
+  mail.querySelector('.letter').scrollTop = 0;
+};
+$('send').onclick = async () => {
+  if (blocked() || !desk.mail.ready || $('send').disabled) return;
+  posting = true;
+  requestError = false;
+  renderMail();
+  $('rerun').disabled = true;
+  try {
+    const response = await fetch('/api/send', {method:'POST', headers:{'X-Run':'1','X-Inspection':desk.id}});
+    if (!response.ok && ![409,502].includes(response.status)) throw Error();
+  } catch {
+    requestError = true;
+  } finally {
+    posting = false;
+    await poll();
+  }
+};
+
+let opsTab = 'overview', scope = 'all', lastOps, refreshOps;
+const duration = value => value >= 60 ? Math.floor(value/60)+'분 '+Math.round(value%60)+'초' : Math.round(value)+'초';
+const matchesScope = {
+  all: () => true,
+  failed: row => row.state==='failed',
+  diff: row => row.issues.some(v => /금리 차이|상단 기본과 표 약정의 차이/.test(v)),
+  docs: row => row.files.length<2 || row.issues.some(v=>v.includes('표제'))
+};
+function priority(row) {
+  return matchesScope.failed(row) ? 0 : matchesScope.diff(row) ? 1 : matchesScope.docs(row) ? 2 : 3;
+}
+function node(tag, value, className) {
+  const el = document.createElement(tag);
+  if (className) el.className = className;
+  el.textContent = value;
+  return el;
+}
+function renderQueue() {
+  if (!lastOps) return;
+  const rows = Object.values(lastOps.rows);
+  const query = searchKey($('opsQuery').value);
+  for (const button of $('totals').children) {
+    const name = button.dataset.scope;
+    button.setAttribute('aria-pressed',String(scope===name));
+    button.querySelector('b').textContent = rows.filter(matchesScope[name]).length;
+  }
+  const list = rows.filter(row=>matchesScope[scope](row) && searchKey(row.name+row.id).includes(query));
+  list.sort((a,b)=>priority(a)-priority(b));
+  text('queueLabel','상품별 조치 · '+list.length+'건');
+  text('noJobs',list.length ? '' : rows.length ? '해당 조건의 상품이 없습니다.' : '첫 점검 결과를 기다리고 있습니다.');
+  const entries = list.map(row => {
+    const line = node('div','','caseRow');
+    line.setAttribute('role','listitem');
+    const title = node('div','');
+    title.append(node('strong',row.name),node('small',row.id+' · 캡처 '+row.shots+'장'));
+    const detail = node('div','');
+    const issue = priority(row);
+    const badge = ['기술 실패','금리 차이','첨부 확인','조건 검토'][issue];
+    const reason = row.errors[0] || (issue===2 ? row.issues.find(v=>/링크|표제|후보/.test(v)) : row.issues[0]);
+    detail.append(node('span',row.state==='ok'?'완료':badge,'tag '+(issue===0?'fault':row.state==='ok'?'':'review')),
+      node('span',reason?.replace(/^금리 차이 · /,'') || '검토 항목 없음'));
+    detail.append(node('small',(issue===0 ? '최근 성공 '+(row.lastSuccess||'없음') : row.completed)+
+      ' · '+(row.held||0)+'건 확인 필요'));
+    const action = node('button',issue===0?'재시도':'원문 대조');
+    action.disabled = !chooseProduct || (issue===0 && !!lastOps.active && !lastOps.active.interrupted);
+    action.onclick = async () => {
+      if (issue===0) {
+        action.disabled = true;
+        try {
+          const response = await fetch('/api/deposits',{method:'POST',headers:{'X-Run':'1','X-Product':row.id}});
+          if (!response.ok) throw Error();
+          text('hint',row.name+' 재시도를 요청했습니다.');
+          await loadOps('overview',true);
+        } catch {
+          action.disabled = false;
+          text('hint','재시도 요청 실패 · 다른 점검이 실행 중인지 확인하세요.');
+        }
+        return;
+      }
+      ops.close();
+      await chooseProduct(row.id);
+      if (productId!==row.id || !desk) return;
+      selected = desk.items.find(item=>item.group==='거래 조건' && item.pending) || desk.items[0];
+      filter(category(selected));
+      if (issue===2 && version?.unverified?.includes('terms') && version.files.terms) {
+        $('documentType').value = 'terms';
+        showDocument();
+      }
+      $('evidenceTitle').focus({preventScroll:true});
+      $('evidence').scrollIntoView({block:'start'});
+    };
+    line.append(title,detail,action);
+    return line;
+  });
+  $('queue').replaceChildren(...entries);
+}
+function overview(data,refresh) {
+  const {scheduled,full,now,active:job} = data;
+  const today = now.slice(0,10);
+  const scheduledToday = scheduled?.started.startsWith(today);
+  const due = now.slice(11,16)>='04:00';
+  const next = new Date(today+'T04:00:00Z');
+  if (due) next.setUTCDate(next.getUTCDate()+1);
+  const daily = job?.trigger==='정기' && !job.interrupted ? '정기 실행 중' :
+    scheduledToday ? '오늘 '+scheduled.started.slice(11,16)+' '+scheduled.state : due ? '오늘 정기 기록 없음' : '오늘 실행 대기';
+  text('planned',data.schedule+' · '+daily+(data.schedule==='예약 활성'?' · 다음 '+next.toISOString().slice(5,10)+' 04:00':''));
+  if (job) {
+    const p = job.progress;
+    text('recent',job.trigger+' 점검 '+(job.interrupted?'중단':'중')+' · '+(p.step||'준비'));
+    const elapsed = Math.max(0,Math.floor(Date.now()/1000-job.start));
+    text('runtime',[p.name,p.detail,p.total ? p.done+' / '+p.total+'건 수집 · 남은 '+(p.total-p.done)+'건' : '',duration(elapsed)+' 경과'].filter(Boolean).join(' · '));
+  } else {
+    text('recent',full?'최근 전수 점검 '+full.state+' · '+full.trigger:'전수 점검 기록 없음');
+    text('runtime',full ? full.started+' ~ '+full.completed.slice(11)+' · '+duration(full.duration) : '예금 전체 점검을 실행하면 이곳에 표시됩니다.');
+  }
+  const last = data.history[0];
+  const issues = [...new Set([...(last?.errors||[]),...(full?.errors||[]),...(scheduledToday?scheduled.errors:[])])];
+  if (job?.interrupted) issues.unshift('점검 프로세스가 중단되었습니다. 실행 로그를 확인하세요.');
+  text('jobIssue',issues.join(' · '));
+  const rows = Object.values(data.rows);
+  const count = type=>rows.filter(r=>r.files.includes(type)).length;
+  text('coverage','상품별 최신 원문 · 캡처 '+rows.reduce((n,r)=>n+r.shots,0)+'장 · 설명서 '+count('description')+'건 · 특약 '+count('terms')+'건 · 비교용 번호 제외');
+  const changed = !refresh || lastOps?.history[0]?.id!==last?.id || lastOps?.active?.id!==job?.id;
+  lastOps = data;
+  if (changed) renderQueue();
+}
+async function loadOps(tab,refresh=false) {
+  const request = ++opsRequest;
+  opsTab = tab;
+  for (const id of ['overview','runs','logs']) active(id,tab===id);
+  $('monitoring').hidden = tab!=='overview';
+  $('logTools').hidden = $('log').hidden = tab!=='logs';
+  $('history').hidden = tab!=='runs';
+  if (!refresh) text('hint','불러오는 중…');
+  try {
+    if (tab==='logs') {
+      $('logTools').hidden = legacy;
+      const primary = legacy || $('logSource').value==='desk';
+      const data = await read(primary?'/api/log':'/api/deposit-log');
+      if (request!==opsRequest || !ops.open) return;
+      const panel = $('log');
+      const follow = !refresh || panel.scrollHeight-panel.scrollTop-panel.clientHeight<30;
+      text('hint',primary?'다시 ON 정밀 점검':'예금 점검의 최근 실행 로그 · 최대 300줄');
+      text('log',data.join('\n')||'아직 기록된 로그가 없습니다.');
+      if (follow) panel.scrollTop = panel.scrollHeight;
+      return;
+    }
+    const data = legacy ? {history:[]} : await read('/api/operations');
+    if (request!==opsRequest || !ops.open) return;
+    if (tab==='overview') {
+      text('hint','');
+      overview(data,refresh);
+    } else {
+      const single = await read('/api/history');
+      if (request!==opsRequest || !ops.open) return;
+      const history = [...data.history,...single.map(r=>({
+        started:r.started.slice(0,19).replace('T',' '),duration:r.duration_ms/1000,
+        trigger:'정밀',selected:enabledProduct,total:1,failed:r.success?0:1,state:r.success?'완료':'실패',
+        id:'웹 '+r.id,errors:r.error?[r.error]:[],counts:'거래 '+(r.conditions??'—')+' · 필수 '+(r.notices??'—')+' · 재검토 '+(r.rechecks??'—')
+      }))].sort((a,b)=>b.started.localeCompare(a.started));
+      $('records').replaceChildren(...history.map(r=>{
+        const row = document.createElement('tr');
+        if (r.state.includes('실패')) row.className='failed';
+        for (const value of [r.started,r.trigger+' · '+(r.selected||'전체'),r.state,duration(r.duration),
+          r.total??'—',r.failed??'—',[r.id.slice(0,10),r.counts,...r.errors].filter(Boolean).join(' · ')])
+          row.insertCell().textContent = value;
+        return row;
+      }));
+      text('hint',history.length?'최근 예금 점검 30회와 다시 ON 정밀 점검 20회까지 표시합니다.':'아직 실행 이력이 없습니다.');
+    }
+  } catch {
+    if (request!==opsRequest) return;
+    $('monitoring').hidden = true;
+    $(tab==='logs'?'log':'records').replaceChildren();
+    text('hint','운영 정보를 불러오지 못했습니다. 새로고침으로 다시 시도하세요.');
+  }
+}
+$('opsButton').onclick = () => {
+  ops.showModal();
+  $('overview').hidden = $('logTools').hidden = legacy;
+  const tab = legacy?'runs':'overview';
+  loadOps(tab);
+  $(tab).focus();
+  refreshOps = setInterval(()=>loadOps(opsTab,true),5000);
+};
+ops.onclose = () => { clearInterval(refreshOps); ++opsRequest; };
+for (const tab of ['overview','logs','runs']) $(tab).onclick = () => loadOps(tab);
+$('logSource').onchange = () => loadOps('logs');
+$('reload').onclick = () => loadOps(opsTab);
+$('opsQuery').oninput = renderQueue;
+for (const button of $('totals').children) button.onclick = () => {
+  scope = button.dataset.scope;
+  renderQueue();
+};
+
+function display(s) {
+  const prev = state;
+  state = s;
+  online = true;
+  const disabled = s.running || s.busy || posting || s.delivery === 'sending';
+  $('run').disabled = $('rerun').disabled = disabled;
+  showProduct();
+  alertUser(s.failed && !s.running ? '점검 오류 · ' + (s.error || '') + ' ' +
+    (desk ? '직전 성공 결과를 표시합니다. ' : '') + '다시 점검하거나 RPA 담당자에게 문의하세요.' : '');
+  text('warning', s.historyWarning);
+  const stage = s.message.includes('UiPath') ? '공식 자료를 수집하고 있습니다.' : s.message;
+  if (ops.open && (s.running || prev?.running || prev?.inspection !== s.inspection)) loadOps(opsTab, true);
+  if (!desk) {
+    label('run', s.running ? '점검 중…' : s.failed ? '다시 점검' : '점검 실행');
+    text('progress', s.running ? stage : s.busy ? '다른 상품 점검 중' : '');
+    return;
+  }
+  if (prev?.inspection !== s.inspection) {
+    for (const id of filters) {
+      const count = desk.items.filter(item => category(item) === id).length;
+      $(id).querySelector('b').textContent = count;
+      $(id).disabled = !count;
+    }
+    filter(filters.find(id => !$(id).disabled));
+  }
+  text('stamp', (s.failed || s.running ? '직전 완료 ' : '') + s.completed);
+  text('state', s.running ? stage : s.failed ? '이전 결과' : '점검 완료');
+  $('state').className = s.running ? 'busy' : s.failed ? 'old' : '';
+  label('rerun', s.running ? '점검 중…' : '다시 점검');
+  $('notify').hidden = !desk.mail || !reviews().length;
+  $('notify').disabled = s.running || s.failed;
+  label('notify', ({sending:'메일 발송 중…',sent:'발송 내역 보기',unknown:'발송 상태 확인'})[s.delivery] || '담당자에게 안내');
+  text('requestInfo', s.running || s.failed ? '' : ({sent:'담당자 확인 요청을 메일 서버가 접수했습니다.',
+    unknown:'메일 접수 여부를 담당자에게 확인하세요.',failed:'담당자 메일 발송에 실패했습니다.'})[s.delivery] || '');
+  if (mail.open) renderMail();
+}
+async function poll() {
+  clearTimeout(timer);
+  if (!deposit) return;
+  const seq = ++generation;
+  try {
+    const s = await read(productId===enabledProduct ? '/api/status' : endpoint());
+    if (seq !== generation) return;
+    if (productId===enabledProduct) legacy = !s.deposits;
+    if (s.inspection !== (desk?.id || '')) {
+      const next = s.inspection ? await read(s.batch ? endpoint()+'/desk' : '/api/desk') : null;
+      if (seq !== generation) return;
+      if (next && next.id !== s.inspection) return;
+      if (mail.open) mail.close();
+      if ($('audit').open) $('audit').close();
+      desk = next;
+      requestError = false;
+    }
+    display(s);
+  } catch {
+    if (seq !== generation) return;
+    online = false;
+    alertUser('서비스 연결이 끊겼습니다. 자동으로 다시 연결합니다.');
+    $('run').disabled = $('rerun').disabled = $('notify').disabled = true;
+    if (mail.open) renderMail();
+  } finally {
+    if (seq === generation && deposit) timer = setTimeout(poll, state?.running || state?.delivery === 'sending' ? 850 : 3000);
+  }
+}
+$('run').onclick = $('rerun').onclick = async () => {
+  if (!deposit) return;
+  const target = productId;
+  $('run').disabled = $('rerun').disabled = $('notify').disabled = true;
+  clearTimeout(timer);
+  ++generation;
+  try {
+    const response = await fetch(target===enabledProduct ? '/api/run' : '/api/deposits',
+      {method:'POST', headers:{'X-Run':'1','X-Product':target}});
+    if (target!==productId) return;
+    if (!response.ok && response.status !== 409) throw Error();
+  } catch {
+    if (target!==productId) return;
+    alertUser('점검을 요청하지 못했습니다. 연결을 확인하세요.');
+    timer = setTimeout(poll, 3000);
+    return;
+  }
+  await poll();
+};
+loadProducts();
+poll();

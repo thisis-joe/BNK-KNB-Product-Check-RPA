@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<Activity xmlns="http://schemas.microsoft.com/netfx/2009/xaml/activities" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" xmlns:proc="clr-namespace:System.Diagnostics;assembly=System.Diagnostics.Process" xmlns:s="clr-namespace:System;assembly=System.Private.CoreLib" xmlns:scg="clr-namespace:System.Collections.Generic;assembly=System.Private.CoreLib" xmlns:st="clr-namespace:System.Text;assembly=System.Private.CoreLib" xmlns:io="clr-namespace:System.IO;assembly=System.Private.CoreLib" xmlns:rx="clr-namespace:System.Text.RegularExpressions;assembly=System.Text.RegularExpressions" xmlns:local="clr-namespace:Disclosure;assembly=Verify" x:Class="RateEvidence">
+  <TextExpression.NamespacesForImplementation>
+    <scg:List x:TypeArguments="x:String">
+      <x:String>System</x:String>
+      <x:String>System.IO</x:String>
+      <x:String>System.Linq</x:String>
+      <x:String>System.Text.RegularExpressions</x:String>
+      <x:String>Disclosure</x:String>
+    </scg:List>
+  </TextExpression.NamespacesForImplementation>
+  <TextExpression.ReferencesForImplementation>
+    <scg:List x:TypeArguments="AssemblyReference">
+      <AssemblyReference>System.Private.CoreLib</AssemblyReference>
+      <AssemblyReference>System.Diagnostics.Process</AssemblyReference>
+      <AssemblyReference>System.ComponentModel.Primitives</AssemblyReference>
+      <AssemblyReference>System.Runtime</AssemblyReference>
+      <AssemblyReference>Verify</AssemblyReference>
+      <AssemblyReference>System.Linq</AssemblyReference>
+      <AssemblyReference>System.Collections</AssemblyReference>
+      <AssemblyReference>System.Text.RegularExpressions</AssemblyReference>
+    </scg:List>
+  </TextExpression.ReferencesForImplementation>
+  <Sequence DisplayName="동일 상품명 · 번호별 원문 보존과 교차 검증">
+    <Sequence.Variables>
+      <Variable x:TypeArguments="x:String" Name="folder" Default='[Path.Combine("data", "rate-runs", Guid.NewGuid().ToString("N"))]'/>
+    </Sequence.Variables>
+    <local:RateStage DisplayName="예금 목록 검색 · 상품번호 확인 · 홈페이지 캡처와 첨부 수집" Stage="Capture" Folder="[folder]"/>
+    <local:RateStage DisplayName="특약과 상품설명서 본문 및 쪽별 이미지 추출" Stage="Documents" Folder="[folder]"/>
+    <local:RateStage DisplayName="개정일 · 부칙 시행일 · 기존 가입자 · 금리 대조" Stage="Audit" Folder="[folder]"/>
+    <WriteLine Text='["교차 검증 원문 보관 · " &amp; folder]'/>
+  </Sequence>
+</Activity>

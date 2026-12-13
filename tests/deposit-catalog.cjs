@@ -1,0 +1,12 @@
+const assert = require('node:assert/strict');
+const {targets,address} = require('../automation/deposits.cjs');
+const products = require('../data/products.json');
+const all = targets(products,[]);
+assert.equal(all.filter(p=>!p.alternate).length,62);
+assert.equal(targets(products,[],'0000211861').length,2);
+assert.throws(()=>targets(products,[],'0000211965'));
+assert.equal(targets(products,[{id:'0000999999',name:'신규 예금'}]).length,64);
+assert.equal(address({action:"fileDown('284077')"},'0000212114').searchParams.get('PRD_ANEX_FIL_NO'),'284077');
+assert.equal(address({action:"fileDown2('210855','19')"}).searchParams.get('ANEX_FIL_SRNO'),'210855');
+assert.throws(()=>address({action:'void 0'}));
+console.log('PASS catalog, alternate, current additions, non-deposit rejection and both bank link formats');

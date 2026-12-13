@@ -1,0 +1,276 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>BNK경남은행 금융상품 점검 자동화 RPA · 창구 상담 지원</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="/desk.css">
+<script src="/desk.js" defer></script>
+</head>
+<body>
+<a class="skip" href="#main">본문 바로가기</a>
+<svg class="symbols" aria-hidden="true" xmlns="http://www.w3.org/2000/svg">
+  <defs>
+    <symbol id="monitor" viewBox="0 0 24 24"><rect x="2" y="4" width="20" height="13" rx="2"/><path d="M8 21h8m-4-4v4M6 8l2 2-2 2m5 0h4"/></symbol>
+    <symbol id="refresh" viewBox="0 0 24 24"><path d="M20 10a8 8 0 1 0-1 7m1-13v6h-6"/></symbol>
+    <symbol id="mailIcon" viewBox="0 0 24 24"><rect x="2" y="4" width="20" height="16" rx="3"/><path d="m3 6 9 7 9-7"/></symbol>
+    <symbol id="chat" viewBox="0 0 24 24"><path d="M7 18h-2a3 3 0 0 1-3-3V6a3 3 0 0 1 3-3h14a3 3 0 0 1 3 3v9a3 3 0 0 1-3 3h-7l-5 4zM7 9h10M7 13h6"/></symbol>
+    <symbol id="duplicate" viewBox="0 0 24 24"><rect x="8" y="8" width="13" height="13" rx="2"/><path d="M16 5V4a1 1 0 0 0-1-1H5a2 2 0 0 0-2 2v10a1 1 0 0 0 1 1h1"/></symbol>
+    <symbol id="close" viewBox="0 0 24 24"><path d="m6 6 12 12M6 18 18 6"/></symbol>
+    <symbol id="searchIcon" viewBox="0 0 24 24"><circle cx="10" cy="10" r="7"/><path d="m15 15 6 6"/></symbol>
+    <symbol id="chevron" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></symbol>
+    <symbol id="arrow" viewBox="0 0 24 24"><path d="M5 12h14m-6-6 6 6-6 6"/></symbol>
+  </defs>
+</svg>
+<header>
+  <div class="wrap row">
+    <a class="brand" id="home" href="/" aria-label="BNK경남은행 금융상품 점검 자동화 RPA 홈"><span>BNK경남은행</span> 금융상품 점검 자동화 RPA</a>
+    <span class="subtitle">창구 상담 지원</span>
+    <button id="opsButton" aria-haspopup="dialog"><svg aria-hidden="true"><use href="#monitor"/></svg>RPA 담당자용</button>
+  </div>
+</header>
+<main class="wrap" id="main" tabindex="-1">
+  <p id="alert" role="alert" hidden></p>
+  <div class="picker">
+    <label for="find">상품 선택</label>
+    <select id="productGroup" aria-label="상품군" disabled>
+      <option value="">전체 상품군</option>
+    </select>
+    <div class="productSearch">
+      <svg aria-hidden="true"><use href="#searchIcon"/></svg>
+      <input id="find" role="combobox" placeholder="상품명 검색" autocomplete="off" spellcheck="false"
+        aria-autocomplete="list" aria-controls="product" aria-expanded="false" aria-describedby="count" disabled>
+      <button id="clearSearch" aria-label="검색어 지우기" hidden><svg aria-hidden="true"><use href="#close"/></svg></button>
+      <button id="toggleSearch" aria-label="상품 목록 열기" aria-controls="product" tabindex="-1" disabled>
+        <svg aria-hidden="true"><use href="#chevron"/></svg>
+      </button>
+      <div id="productPopup" hidden>
+        <div id="product" role="listbox" aria-label="상품 검색 결과"></div>
+        <p id="emptySearch" hidden>검색 결과가 없습니다. 상품명이나 상품군을 변경해 보세요.</p>
+      </div>
+    </div>
+    <span id="count" role="status"></span>
+  </div>
+  <section class="panel" id="other" aria-live="polite" hidden>
+    <p class="kicker" id="category"></p>
+    <h1 id="productName"></h1>
+    <p id="reference"></p>
+    <h2>자동 점검 자료 미등록</h2>
+    <p>이 상품은 목록에서 조회할 수 있습니다. 상품별 설명서와 점검 기준이 등록되면 원문 대조와 상담 문구를 확인할 수 있습니다.</p>
+    <button id="back">다시 ON 정기예금으로 돌아가기</button>
+  </section>
+  <section class="panel" id="intro">
+    <div>
+      <p class="kicker">금융상품 설명서 점검</p>
+      <h1>경남은행 다시 ON 정기예금</h1>
+      <p>홈페이지와 상품설명서를 대조해 고객에게 안내할 내용과<br class="wide"> 상품 담당자에게 확인할 사항을 정리합니다.</p>
+      <button class="primary" id="run" disabled><span>점검 실행</span><svg aria-hidden="true"><use href="#arrow"/></svg></button>
+      <p id="progress" role="status">서버 연결 중</p>
+    </div>
+    <svg class="art" viewBox="0 0 340 260" aria-hidden="true">
+      <ellipse cx="171" cy="225" rx="141" ry="13" fill="#ede9e4"/>
+      <circle cx="167" cy="128" r="117" fill="#faf6ef"/>
+      <g transform="rotate(-12 117 140)">
+        <rect x="45" y="61" width="132" height="157" rx="12" fill="#cec4b7"/>
+        <rect x="44" y="54" width="132" height="157" rx="12" fill="#ede8e1" stroke="var(--warm)"/>
+        <path d="M62 81h69M62 98h46M62 115h78M62 132h58M62 149h63" stroke="var(--warm)" stroke-width="6" stroke-linecap="round"/>
+      </g>
+      <rect x="105" y="35" width="149" height="186" rx="14" fill="#ded7d0"/>
+      <rect x="102" y="29" width="149" height="186" rx="14" fill="white" stroke="var(--warm)" stroke-width="2"/>
+      <path d="M125 58h54" stroke="var(--brand)" stroke-width="9" stroke-linecap="round"/>
+      <path d="M125 82h102M125 101h77M125 120h94M125 139h58" stroke="#e9e5df" stroke-width="7" stroke-linecap="round"/>
+      <rect x="121" y="158" width="62" height="35" rx="7" fill="var(--pale)"/>
+      <path d="M132 182v-8m12 8v-14m12 14v-10m12 10v-17" stroke="var(--brand)" stroke-width="6"/>
+      <path d="m251 172 47 48" stroke="var(--deep)" stroke-width="16" stroke-linecap="round"/>
+      <circle cx="227" cy="150" r="47" fill="#fff" stroke="var(--brand)" stroke-width="10"/>
+      <path d="m206 150 14 14 26-29" stroke="var(--green)" stroke-width="9" stroke-linecap="round" stroke-linejoin="round" fill="none"/>
+      <path d="M285 46v24m-12-12h24M61 30v14m-7-7h14" stroke="var(--gold)" stroke-width="5" stroke-linecap="round"/>
+    </svg>
+  </section>
+  <section id="desk" hidden>
+    <div class="toolbar row">
+      <div>
+        <div class="productHeading">
+          <h1>경남은행 다시 ON 정기예금</h1>
+          <span id="deskNumber" aria-label="상품번호">0000211861</span>
+        </div>
+        <p class="row meta"><strong id="state" role="status"></strong><span id="stamp"></span></p>
+      </div>
+      <div class="row actions">
+        <button id="returnHome" hidden>기본 상품</button>
+        <button id="rerun"><svg aria-hidden="true"><use href="#refresh"/></svg><span>다시 점검</span></button>
+        <button id="notify" class="primary" aria-haspopup="dialog"><svg aria-hidden="true"><use href="#mailIcon"/></svg><span>담당자에게 안내</span></button>
+      </div>
+    </div>
+    <p id="requestInfo" role="status"></p>
+    <div class="layout">
+      <section class="panel directory" aria-label="점검 항목">
+        <div class="switch" role="group" aria-label="항목 필터">
+          <button id="pending" aria-pressed="true"><span>확인 필요</span> <b></b></button>
+          <button id="matched" aria-pressed="false"><span>정확히 일치</span> <b></b></button>
+          <button id="context" aria-pressed="false"><span>의미 일치</span> <b></b></button>
+        </div>
+        <div id="list"></div>
+      </section>
+      <article class="panel" aria-labelledby="item">
+        <div class="row heading"><h2 id="item" tabindex="-1"></h2><span id="tag" class="tag"></span></div>
+        <div class="why"><h3 id="reason"></h3><p id="why"></p></div>
+        <section class="script">
+          <div class="row"><h3 class="row"><svg aria-hidden="true"><use href="#chat"/></svg>추천 상담 문구</h3>
+            <button id="copy"><svg aria-hidden="true"><use href="#duplicate"/></svg><span>문구 복사</span></button>
+          </div>
+          <p id="phrase"></p>
+          <small id="feedback" role="status"></small>
+        </section>
+        <section id="evidence" aria-labelledby="evidenceTitle">
+          <div class="row evidenceHead">
+            <h3 id="evidenceTitle" tabindex="-1">원문 대조</h3>
+            <p id="noticeScope" hidden>자동 판정은 설명서 본문과 OCR 기준입니다. 홈페이지는 직접 대조용입니다.</p>
+            <div id="sourceOptions" class="row" hidden>
+              <select id="version" aria-label="비교할 공시" aria-describedby="difference"></select>
+              <button id="showAudit" aria-haspopup="dialog" aria-controls="audit">공시 상세</button>
+            </div>
+          </div>
+          <p id="difference" role="status"></p>
+          <div class="documents">
+            <section class="document">
+              <h3 id="source"><a id="homeLink" target="_blank" rel="noopener noreferrer" hidden>홈페이지 ↗</a><span id="sourceTitle"></span></h3>
+              <div id="captures" hidden>
+                <div class="row tools">
+                  <select id="section" aria-label="홈페이지 구역">
+                    <option value="top">상품 상단</option><option value="rates">금리표</option>
+                    <option value="maturity">만기 후 이율</option><option value="early">중도해지</option>
+                    <option value="info">상품안내</option><option value="history">유의사항·개정 이력</option>
+                    <option value="full">전체 화면</option>
+                  </select>
+                  <button id="smaller" aria-label="홈페이지 축소">−</button><span id="magnification"></span>
+                  <button id="larger" aria-label="홈페이지 확대">+</button>
+                  <button id="webLocate" aria-label="홈페이지 근거 위치">근거 위치</button>
+                </div>
+                <div id="webPaper" tabindex="0" role="region" aria-label="홈페이지 캡처">
+                  <a id="snapshotLink" target="_blank" rel="noopener noreferrer" tabindex="-1"><img id="snapshot" alt="홈페이지 캡처"><span class="sourceMark" id="webMark" hidden><span>OCR</span></span></a>
+                </div>
+                <p id="noCapture" role="status" hidden>이 구역의 캡처를 불러오지 못했습니다.</p>
+              </div>
+              <div id="webRows"></div>
+              <p id="note"></p>
+            </section>
+            <section class="document">
+              <div class="row documentHead">
+                <select id="documentType" aria-label="첨부 원문 선택" hidden>
+                  <option value="description">상품설명서</option><option value="terms">특약</option>
+                </select>
+                <h3 id="edition"></h3>
+                <a id="download" hidden download></a>
+              </div>
+              <div class="row tools">
+                <button id="prev" aria-label="이전 쪽">‹</button><span id="page"></span><button id="next" aria-label="다음 쪽">›</button>
+                <button id="minus" aria-label="축소">−</button><span id="scale"></span><button id="plus" aria-label="확대">+</button>
+                <button id="locate">근거 위치</button>
+                <span id="anchorNote" role="status"></span>
+              </div>
+              <div id="paper" tabindex="0" role="region" aria-label="상품설명서 원문">
+                <div id="sheet"><img id="image" alt="상품설명서"><div class="sourceMark" id="mark" hidden><span>PDF</span></div></div>
+              </div>
+              <p id="unavailable" role="status" hidden>첨부 원문을 불러오지 못했습니다.</p>
+            </section>
+          </div>
+          <details id="extracts" hidden>
+            <summary>자동 판정에 사용한 설명서 문구</summary>
+            <div class="documents">
+              <div><h4>설명서 본문</h4><p id="excerpt"></p></div>
+              <div><h4>설명서 이미지 인식 (OCR)</h4><p id="recognized"></p></div>
+            </div>
+          </details>
+        </section>
+      </article>
+    </div>
+    <a class="toTop" href="#home">맨 위로<svg aria-hidden="true"><use href="#chevron"/></svg></a>
+  </section>
+</main>
+<dialog id="audit" aria-labelledby="auditTitle">
+  <div class="dialogHead row">
+    <h2 id="auditTitle">공시 상세</h2>
+    <button aria-label="닫기" class="close"><svg aria-hidden="true"><use href="#close"/></svg></button>
+  </div>
+  <div class="auditData">
+    <div>
+      <p id="dates"></p>
+      <p id="effective"></p>
+      <p id="auditWarnings" role="status"></p>
+    </div>
+    <table aria-label="상품번호별 금리 비교">
+      <thead><tr><th id="rateTerm">금리</th><th>홈페이지</th><th>설명서</th><th>특약</th><th>대조</th></tr></thead>
+      <tbody id="auditRows"></tbody>
+    </table>
+  </div>
+</dialog>
+<dialog id="ops" aria-labelledby="opsTitle">
+  <div class="dialogHead row">
+    <h2 id="opsTitle">RPA 운영 현황</h2>
+    <button aria-label="닫기" class="close"><svg aria-hidden="true"><use href="#close"/></svg></button>
+  </div>
+  <div class="tabs row" role="group" aria-label="운영 정보">
+    <button id="overview" aria-pressed="true">예금 점검</button>
+    <button id="runs" aria-pressed="false">실행 이력</button>
+    <button id="logs" aria-pressed="false">로그</button>
+    <button id="reload" aria-label="새로고침"><svg aria-hidden="true"><use href="#refresh"/></svg><span>새로고침</span></button>
+  </div>
+  <p id="warning" role="alert"></p>
+  <p id="hint" role="status"></p>
+  <div id="monitoring">
+    <div class="schedule">
+      <div><h3>매일 04:00 <small>한국 시각</small></h3><p id="planned"></p></div>
+      <div><h3 id="recent"></h3><p id="runtime"></p></div>
+    </div>
+    <p id="jobIssue" role="alert"></p>
+    <div id="totals" role="group" aria-label="상품별 최신 결과 필터">
+      <button data-scope="all" aria-pressed="true">전체 상품<b></b></button>
+      <button data-scope="failed" aria-pressed="false">기술 실패<b></b></button>
+      <button data-scope="diff" aria-pressed="false">금리 차이<b></b></button>
+      <button data-scope="docs" aria-pressed="false">첨부 확인<b></b></button>
+    </div>
+    <p id="coverage"></p>
+    <div class="queueHead row">
+      <h3 id="queueLabel">상품별 조치</h3>
+      <input id="opsQuery" type="search" aria-label="운영 상품명 또는 상품번호" placeholder="상품명 또는 상품번호">
+    </div>
+    <div id="queue" role="list" aria-labelledby="queueLabel"></div>
+    <p id="noJobs" role="status"></p>
+  </div>
+  <div id="history" tabindex="0" aria-label="최근 실행 이력" hidden>
+    <table><thead><tr><th>시작 시각</th><th>실행 구분</th><th>결과</th><th>소요 시간</th><th>대상</th><th>기술 실패</th><th>실행번호 및 오류</th></tr></thead>
+    <tbody id="records"></tbody></table>
+  </div>
+  <div id="logTools" class="row" hidden>
+    <label for="logSource">최근 로그</label>
+    <select id="logSource"><option value="deposit">예금 자동 점검</option><option value="desk">다시 ON 정밀 점검</option></select>
+  </div>
+  <pre id="log" tabindex="0" aria-label="최근 실행 로그" hidden></pre>
+</dialog>
+<dialog id="mail" aria-labelledby="mailTitle">
+  <div class="dialogHead row">
+    <h2 id="mailTitle">담당자에게 안내</h2>
+    <button aria-label="닫기" class="close"><svg aria-hidden="true"><use href="#close"/></svg></button>
+  </div>
+  <div class="letter">
+    <dl>
+      <dt id="from">보내는 사람</dt><dd id="sender"></dd>
+      <dt>받는 사람</dt><dd id="recipient"></dd>
+      <dt>제목</dt><dd id="subject"></dd>
+      <dt>첨부</dt><dd class="row" id="files"><span id="csv"></span><a id="report" target="_blank" rel="noopener"></a></dd>
+    </dl>
+    <p id="body"></p>
+  </div>
+  <footer>
+    <p role="status" id="notice"></p>
+    <div class="row">
+      <button class="close">닫기</button>
+      <a class="button" id="draft" download="BNK-KNB-Product-Check-RPA.eml">메일 초안 저장</a>
+      <button class="primary" id="send"><svg aria-hidden="true"><use href="#mailIcon"/></svg>메일 보내기</button>
+    </div>
+  </footer>
+</dialog>
+</body>
+</html>

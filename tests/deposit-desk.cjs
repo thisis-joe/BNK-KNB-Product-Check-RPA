@@ -1,0 +1,85 @@
+// Read real saved results. Only intercept a simulated technical retry, never send a submission.
+const assert = require('node:assert/strict');
+const {chromium} = require('playwright');
+const base = process.env.BASE || 'http://127.0.0.1:8769/';
+(async()=>{
+  const browser = await chromium.launch({channel:'chrome'});
+  try {
+    const page = await browser.newPage({viewport:{width:1220,height:850},hasTouch:true});
+    page.setDefaultTimeout(6000);
+    const errors = [],posts = [];
+    page.on('pageerror',err=>errors.push(err.message));
+    page.on('popup',()=>errors.push('popup'));
+    await page.route('**/*',r=>{
+      if (r.request().method()==='GET') return r.continue();
+      posts.push([r.request().url(),r.request().headers()['x-product']]);
+      return r.fulfill({status:202,json:{}});
+    });
+    await page.goto(base);
+    await page.waitForSelector('#list button');
+    const data = await (await page.request.get(base+'api/operations')).json();
+    const rows = Object.values(data.rows);
+    assert.equal(rows.length,62);
+    assert(rows.every(row=>row.shots>=6 && row.state!=='failed'));
+    assert(data.full.shots>=372);
+    await page.click('#opsButton');
+    await page.waitForSelector('.caseRow');
+    assert.equal(await page.locator('.caseRow').count(),62);
+    assert.equal(await page.evaluate(()=>document.activeElement.id),'overview');
+    await page.click('[data-scope=failed]');
+    assert(await page.isVisible('#noJobs'));
+    await page.click('[data-scope=docs]');
+    assert(await page.locator('.caseRow').count()>0);
+    await page.click('#runs');
+    await page.waitForSelector('#records tr');
+    assert.match(await page.innerText('#records'),/전체/);
+    await page.click('#logs');
+    await page.waitForFunction(()=>document.querySelector('#log').textContent.includes('대조 완료'));
+    await page.click('#overview');
+    for (const width of [320,390,768,1050,1440]) {
+      await page.setViewportSize({width,height:860});
+      assert(await page.evaluate(()=>['ops','monitoring','queue'].every(id=>{
+        const e=document.getElementById(id);return e.scrollWidth<=e.clientWidth;
+      })));
+    }
+    await page.keyboard.press('Escape');
+    assert.equal(await page.evaluate(()=>document.activeElement.id),'opsButton');
+    await page.click('#opsButton');
+    await page.click('[data-scope=all]');
+    await page.fill('#opsQuery','포춘');
+    await page.click('.caseRow button');
+    await page.waitForSelector('#snapshot[src*="0000212114-"]');
+    assert.equal(await page.evaluate(()=>document.activeElement.id),'evidenceTitle');
+    await page.selectOption('#documentType','terms');
+    await page.click('#next');
+    await page.locator('#image').evaluate(im=>im.decode());
+    assert.equal(await page.textContent('#page'),'2 / 2');
+    assert(!await page.isVisible('#notify'));
+    await page.setViewportSize({width:390,height:840});
+    for (const row of rows) {
+      await page.fill('#find',row.name);
+      await page.locator('#product [data-id="'+row.id+'"]').click();
+      await page.waitForSelector('#snapshot[alt^="'+row.id+' "]');
+      await page.locator('#snapshot').evaluate(im=>im.decode());
+      await page.locator('#image').evaluate(im=>im.decode());
+      assert.equal(await page.textContent('#desk h1'),row.name);
+      assert.equal(await page.inputValue('#version'),row.id);
+      assert.equal(await page.locator('.switch b').evaluateAll(ns=>ns.reduce((n,b)=>n+Number(b.textContent),0)),17);
+      assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),row.id);
+      if (row.id!=='0000211861') assert(!await page.isVisible('#notify'));
+    }
+    await page.fill('#find','담보대출');
+    await page.locator('#product [role=option]').first().click();
+    assert(!await page.isVisible('#desk'));
+    assert.deepEqual(posts,[]);
+    const failed = data.rows['0000212114'];
+    failed.state='failed';failed.errors=['PDF 판독 실패'];
+    await page.route('**/api/operations',r=>r.fulfill({json:data}));
+    await page.click('#opsButton');
+    await page.click('[data-scope=failed]');
+    await page.getByText('재시도',{exact:true}).click();
+    assert.deepEqual(posts,[[base+'api/deposits','0000212114']]);
+    assert.deepEqual(errors,[]);
+    console.log('PASS all 62 saved inspections, screenshots, PDFs, isolation, operations, retry target, keyboard and responsive widths');
+  } finally {await browser.close();}
+})().catch(e=>{console.error(e.stack.slice(0,600));process.exitCode=1;});
