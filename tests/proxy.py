@@ -15,7 +15,7 @@ class ProxyTest(unittest.TestCase):
         self.handler.reply = lambda code, *args: code
 
     @patch.object(server, "PROXY_KEY", "a" * 64)
-    @patch.object(server, "ORIGIN", "https://knb_rpa.thisis-joe.com")
+    @patch.object(server, "ORIGIN", "https://knb-rpa.thisis-joe.com")
     def test_proxy(self):
         h = self.handler
         h.path = "/api/products"

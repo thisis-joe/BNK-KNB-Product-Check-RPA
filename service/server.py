@@ -31,7 +31,7 @@ SECRET_FILE = os.getenv("DISCLOSURE_PROXY_SECRET")
 PROXY_KEY = Path(SECRET_FILE).read_text().strip() if SECRET_FILE else None
 if SECRET_FILE and not re.fullmatch(r"[0-9a-f]{64}", PROXY_KEY):
     raise ValueError("Invalid proxy secret")
-ORIGIN = "https://knb_rpa.thisis-joe.com" if PROXY_KEY else "http://" + HOST
+ORIGIN = "https://knb-rpa.thisis-joe.com" if PROXY_KEY else "http://" + HOST
 lock = threading.Lock()
 status = dict(running=False, message="점검을 시작하세요", version=0, log=[], completed="", historyWarning="",
               inspection="", failed=False, delivery="idle")
