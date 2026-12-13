@@ -36,6 +36,16 @@ async function verify(browser) {
     }
   }
 
+  const home = page.getByRole('link', {name:'DisclosureCheck 홈'});
+  assert.equal(await home.count(), 1);
+  assert.equal(await home.locator('img,svg').count(), 0);
+  await page.keyboard.press('Tab');
+  assert.equal(await page.evaluate(() => document.activeElement.textContent), '본문 바로가기');
+  await page.keyboard.press('Enter');
+  await page.keyboard.press('Tab');
+  assert(await group.evaluate(e => e === document.activeElement));
+  await page.getByRole('link', {name:'맨 위로'}).click();
+  assert(await home.evaluate(e => e === document.activeElement));
   await page.click('#matched');
   assert.equal(await page.locator('#list button').count(), 11);
   const phrase = await page.textContent('#phrase');
@@ -117,6 +127,15 @@ async function verify(browser) {
     await page.tap('header');
     assert(!await visible('#productPopup'));
   }
+  await group.selectOption('대출');
+  await input.fill('담보대출');
+  await options.first().click();
+  assert(await visible('#other'));
+  await home.press('Enter');
+  await page.waitForSelector('#desk');
+  assert.equal(await group.inputValue(), '');
+  assert.equal(await input.inputValue(), '');
+  assert(!await visible('#productPopup'));
   assert.deepEqual(errors, []);
   console.log('PASS product search, highlights, 10 categories, keyboard, touch, 5 widths, isolation and comparison');
 }

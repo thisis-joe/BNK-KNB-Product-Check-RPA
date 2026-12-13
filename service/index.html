@@ -9,9 +9,9 @@
 <script src="/desk.js" defer></script>
 </head>
 <body>
+<a class="skip" href="#main">본문 바로가기</a>
 <svg class="symbols" aria-hidden="true" xmlns="http://www.w3.org/2000/svg">
   <defs>
-    <symbol id="tick" viewBox="0 0 24 24"><path d="m5 12 5 5 9-11"/></symbol>
     <symbol id="monitor" viewBox="0 0 24 24"><rect x="2" y="4" width="20" height="13" rx="2"/><path d="M8 21h8m-4-4v4M6 8l2 2-2 2m5 0h4"/></symbol>
     <symbol id="refresh" viewBox="0 0 24 24"><path d="M20 10a8 8 0 1 0-1 7m1-13v6h-6"/></symbol>
     <symbol id="mailIcon" viewBox="0 0 24 24"><rect x="2" y="4" width="20" height="16" rx="3"/><path d="m3 6 9 7 9-7"/></symbol>
@@ -26,12 +26,12 @@
 </svg>
 <header>
   <div class="wrap row">
-    <span class="brand"><svg aria-hidden="true"><use href="#tick"/></svg>DisclosureCheck</span>
+    <a class="brand" id="home" href="/" aria-label="DisclosureCheck 홈">Disclosure<span>Check</span></a>
     <span class="subtitle">창구 상담 지원</span>
     <button id="opsButton" aria-haspopup="dialog"><svg aria-hidden="true"><use href="#monitor"/></svg>RPA 담당자용</button>
   </div>
 </header>
-<main class="wrap">
+<main class="wrap" id="main" tabindex="-1">
   <p id="alert" role="alert" hidden></p>
   <div class="picker">
     <label for="find">상품 선택</label>
@@ -153,6 +153,7 @@
         </details>
       </article>
     </div>
+    <a class="toTop" href="#home">맨 위로<svg aria-hidden="true"><use href="#chevron"/></svg></a>
   </section>
 </main>
 <dialog id="ops" aria-labelledby="opsTitle">

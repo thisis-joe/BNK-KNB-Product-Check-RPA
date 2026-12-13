@@ -26,10 +26,13 @@ svg:not(.art){width:19px;height:19px;fill:none;stroke:currentColor;stroke-width:
 .primary{background:var(--blue);border-color:var(--blue);color:white}
 .primary:enabled:hover,.button.primary:hover{background:var(--deep)}
 .wrap{width:min(1152px,100% - 2 * var(--gutter));margin-inline:auto}
+.skip{position:absolute;top:8px;left:var(--gutter);z-index:3;transform:translateY(-150%);padding:10px 16px;border-radius:8px;background:white}
+.skip:focus{transform:none}
+.toTop{display:flex;align-items:center;gap:6px;width:fit-content;margin:12px 0 0 auto;min-height:44px;color:var(--sub);font-size:14px}
+.toTop svg{transform:rotate(180deg)}
 header{background:var(--ink);color:white}
 header .wrap{min-height:68px;gap:18px}
-.brand{font-size:18px;font-weight:700;letter-spacing:-.035em}
-.brand svg{background:#2873dd;width:31px;height:31px;padding:3px;stroke-width:2.7;border-radius:9px}
+.brand{color:inherit;gap:0;font-size:21px;font-weight:800;letter-spacing:-.045em;min-height:44px;scroll-margin-top:20px}
 .subtitle{color:#d3e0f0;border-left:1px solid #4c6177;padding-left:18px;font-size:14px}
 #opsButton{margin-left:auto;min-height:38px;background:transparent;border-color:#556a81;color:#e5effd;font-size:var(--small);padding:7px 13px}
 #opsButton:hover{background:#25425e}
@@ -183,8 +186,7 @@ footer .row{justify-content:flex-end;flex-wrap:wrap}
 @media(max-width:610px){
   header .wrap{gap:6px;min-height:58px}
   .subtitle{display:none}
-  .brand{font-size:15px;gap:6px}
-  .brand svg{width:25px;height:25px;border-radius:7px}
+  .brand{font-size:17px}
   #opsButton{padding:7px;gap:5px;font-size:12px}
   #intro{flex-direction:column-reverse;margin-top:0;gap:22px}
   #intro .art{width:min(175px,70%)}
