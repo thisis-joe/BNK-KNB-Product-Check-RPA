@@ -33,7 +33,8 @@ func won(_ text: String) -> String {
     }
     return ""
 }
-let summary = find(web, #"기본(\d+(?:\.\d+)?)%\(세전,(\d+)개월\)연최고(\d+(?:\.\d+)?)%"#)
+let summary = find(web, #"기본(\d+(?:\.\d+)?)%\(세전,(\d+)개월\)"#)
+let maximum = find(web, #"\(세전,(\d+)개월\)연최고(\d+(?:\.\d+)?)%"#)
 let table = find(web, #"약정금리\[만기지급식\](\d+)개월(\d+(?:\.\d+)?)%"#)
 let base = find(pdf, #"기본이율\(연%,세전\)(\d+)개월연(\d+(?:\.\d+)?)%"#)
 let top = find(pdf, #"최고이율최고연(\d+(?:\.\d+)?)%\((\d+)개월기준,우대이율모두포함\)\(연%,세전\)"#)
@@ -70,7 +71,7 @@ compare("최소 가입금액",won(limits[1]),won(bounds[1]),limits[0],bounds[0],
 compare("최대 가입금액",won(limits[2]),won(bounds[2]),limits[0],bounds[0],note:"이하")
 compare("기본금리 · 상단",summary[1],base[2],summary[0],base[0],months:[summary[2],base[1]],note:"세전 · 신규일 고시 기준")
 compare("약정금리 · 표",date.isEmpty ? "" : table[2],base[2],table[0],base[0],months:[table[1],base[1]],note:"만기지급식과 기본이율 참고 대조")
-compare("최고금리",summary[3],top[1],summary[0],top[0],months:[summary[2],top[2]],note:"세전 · PDF 우대 모두 포함")
+compare("최고금리",maximum[2],top[1],maximum[0],top[0],months:[maximum[1],top[2]],note:"세전 · PDF 우대 모두 포함")
 compare("우대금리",bonus[1],extra[1],bonus[0],extra[0],months:[term[1]],note:"거래감사 · 중도해지 제외")
 try JSONEncoder().encode(rows).write(to:URL(fileURLWithPath:"comparison.json"),options:.atomic)
 let columns = ["name","web","pdf","state","reason","left","right","date","edition"]

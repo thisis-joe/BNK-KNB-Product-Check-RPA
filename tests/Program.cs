@@ -72,13 +72,14 @@ try
     process.WaitForExit();
     if (process.ExitCode != 0) throw new Exception("테스트 PDF 생성 실패");
     WorkflowInvoker.Invoke(workflow);
+    Check(3,"2.00%","2.3%","표시값 차이");
     Check(5,"—","3.60%","미확인");
     var result = File.ReadAllLines("report.csv");
     if (!result.Take(9).SequenceEqual(expected.Take(9)) || result.Length != 11 ||
         result[9] != "예금자보호,0,0,근거 미확인" || result[10] != "민원 연락처,0,0,근거 미확인" ||
         File.ReadAllText("review.md").Split("생성 생략").Length != 5)
         throw new Exception("누락 페이지 처리 실패");
-    Console.WriteLine("PASS 3쪽 제외 시 두 항목 근거 미확인 및 생성 생략");
+    Console.WriteLine("PASS 최고금리 단독 누락, 3쪽 제외 시 두 항목 근거 미확인 및 생성 생략");
 }
 finally
 {
