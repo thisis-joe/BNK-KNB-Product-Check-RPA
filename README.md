@@ -24,9 +24,15 @@
 
 ## 로컬 웹 서비스
 
-프로젝트 루트에서 Python 3와 아래 실행 환경을 준비하고 `python3 service/server.py`를 실행한다. [로컬 점검 서비스](http://127.0.0.1:8765/)에서 **점검 실행**을 누르면 서버가 임시 폴더에서 공식 자료 수집부터 XAML 실행과 결과 화면 생성까지 수행한다. 실행 로그와 최근 완료 시각을 확인하고 CSV를 내려받을 수 있다.
+프로젝트 루트에서 Python 3와 아래 실행 환경을 준비하고 `python3 service/server.py`를 실행한다. [로컬 점검 서비스](http://127.0.0.1:8765/)에서 **점검 실행**을 누르면 서버가 임시 폴더에서 공식 자료 수집부터 XAML 실행과 결과 화면 생성까지 수행한다. 실행 로그와 최근 완료 시각을 확인하고 거래 조건·안내 점검·재검토 CSV와 통합 Markdown 보고서를 내려받을 수 있다.
 
-동시 실행은 한 건으로 제한한다. 재실행 중이거나 실패하면 직전 성공 결과가 유지된다. 결과는 서버 메모리에만 남고 종료하면 사라진다. 터미널에서 실행했다면 Ctrl+C로 종료한다. launchctl로 등록한 시연 서버는 `launchctl remove local.disclosurecheck.runner`로 종료한다.
+동시 실행은 한 건으로 제한한다. 재실행 중이거나 실패하면 직전 성공 결과가 유지된다. 다운로드 파일과 실행 로그는 서버 메모리에만 남고 종료하면 사라진다. 터미널에서 실행했다면 Ctrl+C로 종료한다. launchctl로 등록한 시연 서버는 `launchctl remove local.disclosurecheck.runner`로 종료한다.
+
+### 웹 실행 이력
+
+**실행 이력**과 `GET /api/history`는 최근 20회를 최신순으로 보여 준다. 웹 작업이 끝날 때마다 시작 시각(시간대 포함), 소요 시간(ms), 성공 여부, 거래 조건·필수 안내·재검토 건수와 실패 요약을 `.local/history/runs.sqlite3`에 누적한다. XAML 완료 전 실패하면 건수는 미집계(`null`)로 남는다. 명령줄 실행은 이력에 포함되지 않는다.
+
+작업별 임시 폴더와 별도로 소유자 전용 폴더(0700)를 만들고 SQLite 트랜잭션으로 기록한다. 원문·모델 응답·전체 로그는 이력에 저장하지 않는다. 이력 저장 실패 시 화면에 경고하고 점검 결과는 유지한다. 종료 후 다시 실행해도 이력은 남으며 과거 파일 다운로드는 제공하지 않는다.
 
 ## 명령줄 실행과 시연
 
@@ -50,7 +56,8 @@ open preview.html
 | [Search](workflows/Search.xaml) | Evidence | pages.json·체크리스트 → 근거 표 채우기, ocr.csv, evidence.json |
 | [Compare](workflows/Compare.xaml) | 없음 | HTML·first-page.txt → comparison.csv, comparison.json |
 | [Review](workflows/Review.xaml) | Evidence, Reviews | ocr.csv·근거 표·실습 기준 → 검토 표와 생성 요청, report.csv |
-| [Generate](workflows/Generate.xaml) | Settings, Reviews | 검토 표·comparison.json → 모델 응답 반영, review.md |
+| [Generate](workflows/Generate.xaml) | Settings, Reviews | 검토 표 → 모델 응답 또는 미생성 사유 반영 |
+| [Report](workflows/Report.xaml) | Settings, Reviews | 검토 표·comparison.json → review.md, recheck.csv |
 
 ### 실행 설정
 
@@ -73,9 +80,10 @@ open preview.html
 3. [Compare.xaml](workflows/Compare.xaml)의 거래 조건 비교 시퀀스가 HTML 상품 영역과 OCR.swift가 저장한 PDFKit 1쪽 원문(`data/first-page.txt`)에서 값을 추출해 금액을 원으로 환산하고 금리를 십진수로 비교한다. 기간과 금액이 다르면 불일치, 값이 없거나 금리 적용기간이 다르면 미확인이다. 금리 표시값은 별도 분류한다. [실행기 보조 코드](tests/ComparisonTable.cs)는 숫자 파싱과 행 보관, CSV·JSON 저장을 담당한다. HTML이나 표 구조가 바뀌면 XAML 추출식을 재검토한다.
 4. XAML이 항목별 쪽 번호를 대조해 report.csv에 상태를 쓴다. 0은 검색 실패다. [독립 실습 기준](data/criteria.md)에서 항목명이 일치하는 행이 하나이고 질문과 출처가 모두 있는지 확인한다. 본문을 우선 발췌하고 본문이 없으면 OCR을 사용한다.
 5. XAML은 유효한 기준과 발췌문이 있고 두 채널이 같은 쪽을 찾은 항목만 [RAG.swift](RAG.swift)에 JSON으로 일괄 전달한다. Swift는 기기 내 Foundation Models의 응답과 상태를 반환한다. 대상이 없으면 Swift 추론을 건너뛴다. 외부 모델 호출은 없으며 초안은 판정에 사용하지 않는다.
-6. 미리보기에서 **검토 필요**를 선택해 홈페이지 발췌와 PDF 원문을 대조한다. 노란 띠는 검색어 위치다. 필수 안내 행을 선택하면 실습 질문과 본문·OCR 근거가 보인다. 같은 쪽 검출은 모든 세부 조건 충족이나 법적 적합성을 보장하지 않는다.
+6. [Report.xaml](workflows/Report.xaml)이 출처와 날짜, 조건 비교표, 검토 건수, 항목별 기준·페이지·발췌·초안을 Markdown으로 구성한다. 재검토 CSV에는 거래 조건 중 불일치·미확인과 금리 전체(표시값 동일 포함), 필수 안내 중 기준이나 교차 확인 근거가 부족한 항목을 담는다. 모델 사용 불가만으로 재검토를 추가하지 않는다. [보조 코드](tests/ReportFiles.cs)는 JSON 읽기와 CSV 인용 처리, 파일별 원자적 교체를 맡는다.
+7. 미리보기에서 **검토 필요**를 선택해 홈페이지 발췌와 PDF 원문을 대조한다. 노란 띠는 검색어 위치다. 필수 안내 행을 선택하면 실습 질문과 본문·OCR 근거가 보인다. 같은 쪽 검출은 모든 세부 조건 충족이나 법적 적합성을 보장하지 않는다.
 
-실행 결과는 comparison.csv(거래 조건), report.csv(안내 검색), review.md(통합 보고서)에 저장된다. 원본, 중간 JSON, PDF 이미지를 포함한 preview.html은 로컬에 남는다. 결과가 바뀌면 미리보기를 다시 생성한다. Git에는 시연용 로그와 CSV만 별도로 보존한다.
+실행 결과는 comparison.csv(거래 조건), report.csv(안내 검색), recheck.csv(재검토 목록), review.md(통합 보고서)에 저장된다. 원본, 중간 JSON, PDF 이미지를 포함한 preview.html은 로컬에 남는다. 결과가 바뀌면 미리보기를 다시 생성한다. Git에는 시연용 로그와 CSV만 별도로 보존한다.
 
 ### 예외와 재시도
 
@@ -94,6 +102,7 @@ dotnet run --project tests/Verify.csproj
 ```
 
 - 원본 2회 실행으로 7개 비교값과 10개 안내 상태, 근거와 기준 검색을 확인한다. 두 채널 발췌문은 이전 Swift 검색으로 저장한 [기준 근거](tests/expected-evidence.json)와 대조한다. 조회일을 맞춘 [기존 CSV](tests/expected-conditions.csv)와 파일 형식을 대조하고 JSON의 9개 필드도 확인한다.
+- 재검토 CSV의 열·인코딩과 보고서 집계를 대조한다. 원본은 금리 4건과 필수 안내 2건, 기간·금액 변경 시 총 8건, 3쪽 누락 시 총 8건이다. 합성 기준 누락과 OCR 단독 근거도 확인한다.
 - 가입기간과 최대금액을 변경해 불일치와 금리 비교 보류를 검사한다. 최소금액은 원 단위 표기로 바꿔 동등성을 확인한다.
 - 만원 환산과 정수 범위 초과, 상단 금리 적용기간 불일치와 표 조회일 누락이 각 판정에 미치는 영향을 확인한다.
 - 홈페이지 최고금리를 지우고 설명서 3쪽을 제거한다. 기본금리는 유지되고 최고금리, 예금자보호, 민원 연락처가 미확인으로 바뀌는지 검사한다.
@@ -108,4 +117,4 @@ dotnet run --project tests/Verify.csproj -- --require-generation
 
 빌드 후 `python3 tests/exceptions.py`를 실행하면 임시 폴더에서 웹 서비스와 같은 `--run` 경로를 검사한다. curl을 모의해 HTTP 주소 차단, 시간 초과, HTTP 404, 상품명·첨부번호 변경, 링크와 문서명 분리, PDF 전송 중단·손상, 게시 실패 시 복원, OCR 실패, HTTP 503 복구 후 가입기간 불일치를 검증한다.
 
-위 Python 검사는 설정 변경에 따른 시도 횟수·대기·전송 시간, 잘못된 설정과 주소 순서, 승인 해시 변경 및 OCR 시간 초과도 확인한다. 서비스 작업 함수를 별도로 호출해 포트를 열지 않고 임시 폴더 복사부터 결과 게시까지 검사한다. .NET 회귀 검사는 Search 모듈을 독립 호출해 근거 표 전달과 CSV 생성도 확인한다.
+위 Python 검사는 설정 변경에 따른 시도 횟수·대기·전송 시간, 잘못된 설정과 주소 순서, 승인 해시 변경 및 OCR 시간 초과도 확인한다. 서비스 작업 함수와 GET 핸들러를 포트 없이 호출해 임시 폴더 복사, 다운로드, 성공 후 해시 실패 시 직전 결과 보존, 이력 재조회와 저장 실패 경고를 검사한다. 테스트 이력은 격리된 폴더에 쓴다. .NET 회귀 검사는 Search 모듈을 독립 호출해 근거 표 전달과 CSV 생성도 확인한다.
