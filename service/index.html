@@ -1,83 +1,155 @@
-<!doctype html><html lang="ko"><meta charset="utf-8">
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>DisclosureCheck | 로컬 점검 서비스</title>
-<style>
-*{box-sizing:border-box}body{margin:0;height:100dvh;display:flex;flex-direction:column;font:14px -apple-system,sans-serif;background:#f2f5f8;color:#18314b}
-header,nav{display:flex;align-items:center;gap:18px;flex-wrap:wrap}header{padding:12px 4%;background:white;border-bottom:1px solid #dbe3eb}
-button{font:inherit;border:0;border-radius:8px;background:#175fc6;color:white;font-weight:600;padding:10px 18px;cursor:pointer}
-button:disabled{background:#61758b;cursor:wait}a,summary{color:#145ba9;text-decoration:none;cursor:pointer}nav{margin-left:auto}
-small{color:#596e85}iframe{flex:1;border:none;width:100%}pre{margin:0;background:#12283e;color:#eff7ff;max-height:32vh;overflow:auto;padding:18px 4%;white-space:pre-wrap}
-main{margin:auto;text-align:center;padding:24px}p{color:#526782} [hidden]{display:none}
-#history{overflow:auto;max-height:30vh;padding:8px 4%;background:white}
-table{width:100%;border-collapse:collapse;text-align:left;font-variant-numeric:tabular-nums}
-th,td{padding:8px;border-bottom:1px solid #dbe3eb;white-space:nowrap}
-th{color:#526782;background:#f2f5f8;position:sticky;top:0}
-td:last-child{white-space:normal;min-width:12em}
-#warning,.failed{color:#a63521}
-</style>
-<header><button id="run" disabled>점검 실행</button><strong id="state" role="status">서버 연결 중</strong>
-<small id="stamp"></small><nav id="links" hidden><a href="/comparison.csv" download>조건 비교 CSV</a><a href="/report.csv" download>안내 점검 CSV</a><a href="/recheck.csv" download>재검토 CSV</a><a href="/review.md" download>통합 보고서 MD</a></nav>
-<details id="details"><summary>실행 로그</summary></details>
-<details id="runs"><summary>실행 이력</summary></details><small role="alert" id="warning"></small></header>
-<section hidden id="history" aria-label="최근 실행 이력">
-<table><thead><tr><th>시작 시각</th><th>결과</th><th>소요</th><th>거래 조건</th><th>필수 안내</th><th>재검토</th><th>오류</th></tr></thead>
-<tbody id="records"></tbody></table><p id="hint"></p></section>
-<pre hidden id="log"></pre>
-<main id="intro"><h1>경남은행 다시 ON 정기예금</h1><p>공식 상품정보와 설명서를 수집해 거래 조건과 필수 안내를 점검합니다.</p><p id="latest"></p></main>
-<iframe hidden title="최근 완료한 점검 결과" id="result"></iframe>
-<script>
-const el=id=>document.getElementById(id);
-let version=0, timer;
-el('details').ontoggle=()=>el('log').hidden=!el('details').open;
-async function loadHistory(){
- try{
-  const response=await fetch('/api/history');
-  if(!response.ok)throw Error();
-  const rows=await response.json();
-  el('records').replaceChildren(...rows.map(r=>{
-   const tr=document.createElement('tr');
-   if(!r.success)tr.className='failed';
-   const counts=[r.conditions,r.notices,r.rechecks].map(n=>n===null?'—':n+'건');
-   for(const value of [new Date(r.started).toLocaleString('ko-KR'),r.success?'성공':'실패',
-      (r.duration_ms/1000).toFixed(1)+'초',...counts,r.error||'—'])tr.insertCell().textContent=value;
-   return tr;
-  }));
-  el('hint').textContent=rows.length?'최근 20회까지 표시합니다. — 표시는 집계 전이거나 오류가 없는 경우입니다.':'아직 실행 이력이 없습니다.';
- }catch{el('hint').textContent='이력을 불러올 수 없습니다.'}
-}
-el('runs').ontoggle=()=>{
- el('history').hidden=!el('runs').open;
- if(el('runs').open)loadHistory();
-};
-async function poll(){
- clearTimeout(timer);
- try{
-  const s=await (await fetch('/api/status')).json();
-  el('run').disabled=s.running;
-  el('run').textContent=s.running?'실행 중…':s.version?'다시 점검':'점검 실행';
-  el('state').textContent=s.message;
-  el('warning').textContent=s.historyWarning||'';
-  if(el('runs').open&&!s.running)loadHistory();
-  el('log').textContent=s.log.join('\n');
-  el('latest').textContent=s.log.at(-1)||'';
-  if(s.message.includes('실패'))el('details').open=true;
-  if(s.version!==version){
-   version=s.version;
-   el('intro').hidden=!!version;
-   el('links').hidden=el('result').hidden=!version;
-   el('stamp').textContent=version?'최근 완료 '+s.completed:'';
-   if(version)el('result').src='/result';
-  }
-  timer=setTimeout(poll,s.running?800:3000);
- }catch{el('state').textContent='서버 연결 끊김';el('run').disabled=true;timer=setTimeout(poll,3000)}
-}
-el('run').onclick=async()=>{
- el('run').disabled=true;
- try{
-  const r=await fetch('/api/run',{method:'POST',headers:{'X-Run':'1'}});
-  if(!r.ok&&r.status!==409)throw Error();
-  await poll();
- }catch{el('state').textContent='실행 요청 실패';el('run').disabled=false}
-};
-poll();
-</script></html>
+<title>DisclosureCheck · 창구 상담 지원</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="/desk.css">
+<script src="/desk.js" defer></script>
+</head>
+<body>
+<svg class="symbols" aria-hidden="true" xmlns="http://www.w3.org/2000/svg">
+  <defs>
+    <symbol id="tick" viewBox="0 0 24 24"><path d="m5 12 5 5 9-11"/></symbol>
+    <symbol id="monitor" viewBox="0 0 24 24"><rect x="2" y="4" width="20" height="13" rx="2"/><path d="M8 21h8m-4-4v4M6 8l2 2-2 2m5 0h4"/></symbol>
+    <symbol id="refresh" viewBox="0 0 24 24"><path d="M20 10a8 8 0 1 0-1 7m1-13v6h-6"/></symbol>
+    <symbol id="mailIcon" viewBox="0 0 24 24"><rect x="2" y="4" width="20" height="16" rx="3"/><path d="m3 6 9 7 9-7"/></symbol>
+    <symbol id="chat" viewBox="0 0 24 24"><path d="M7 18h-2a3 3 0 0 1-3-3V6a3 3 0 0 1 3-3h14a3 3 0 0 1 3 3v9a3 3 0 0 1-3 3h-7l-5 4zM7 9h10M7 13h6"/></symbol>
+    <symbol id="duplicate" viewBox="0 0 24 24"><rect x="8" y="8" width="13" height="13" rx="2"/><path d="M16 5V4a1 1 0 0 0-1-1H5a2 2 0 0 0-2 2v10a1 1 0 0 0 1 1h1"/></symbol>
+    <symbol id="close" viewBox="0 0 24 24"><path d="m6 6 12 12M6 18 18 6"/></symbol>
+    <symbol id="arrow" viewBox="0 0 24 24"><path d="M5 12h14m-6-6 6 6-6 6"/></symbol>
+    <symbol id="compare" viewBox="0 0 24 24"><path d="M3 8h17l-4-4m5 12H4l4 4"/></symbol>
+  </defs>
+</svg>
+<header>
+  <div class="wrap row">
+    <span class="brand"><svg aria-hidden="true"><use href="#tick"/></svg>DisclosureCheck</span>
+    <span class="subtitle">창구 상담 지원</span>
+    <button id="opsButton" aria-haspopup="dialog"><svg aria-hidden="true"><use href="#monitor"/></svg>RPA 담당자용</button>
+  </div>
+</header>
+<main class="wrap">
+  <p id="alert" role="alert" hidden></p>
+  <section class="panel" id="intro">
+    <div>
+      <p class="kicker">금융상품 설명서 점검</p>
+      <h1>경남은행 다시 ON 정기예금</h1>
+      <p>홈페이지와 상품설명서를 대조해 고객에게 안내할 내용과<br class="wide"> 상품 담당자에게 확인할 사항을 정리합니다.</p>
+      <button class="primary" id="run" disabled><span>점검 실행</span><svg aria-hidden="true"><use href="#arrow"/></svg></button>
+      <p id="progress" role="status">서버 연결 중</p>
+    </div>
+    <svg class="art" viewBox="0 0 340 260" aria-hidden="true">
+      <ellipse cx="171" cy="225" rx="141" ry="13" fill="#e5ecf7"/>
+      <circle cx="167" cy="128" r="117" fill="#eef5ff"/>
+      <g transform="rotate(-12 117 140)">
+        <rect x="45" y="61" width="132" height="157" rx="12" fill="#b8d4ff"/>
+        <rect x="44" y="54" width="132" height="157" rx="12" fill="#dbeaff" stroke="#a2c7fa"/>
+        <path d="M62 81h69M62 98h46M62 115h78M62 132h58M62 149h63" stroke="#85b4f5" stroke-width="6" stroke-linecap="round"/>
+      </g>
+      <rect x="105" y="35" width="149" height="186" rx="14" fill="#c1d8fc"/>
+      <rect x="102" y="29" width="149" height="186" rx="14" fill="white" stroke="#a6c8f4" stroke-width="2"/>
+      <path d="M125 58h54" stroke="#286acf" stroke-width="9" stroke-linecap="round"/>
+      <path d="M125 82h102M125 101h77M125 120h94M125 139h58" stroke="#d4e2f7" stroke-width="7" stroke-linecap="round"/>
+      <rect x="121" y="158" width="62" height="35" rx="7" fill="#e3efff"/>
+      <path d="M132 182v-8m12 8v-14m12 14v-10m12 10v-17" stroke="#5c99f5" stroke-width="6"/>
+      <path d="m251 172 47 48" stroke="#194c92" stroke-width="16" stroke-linecap="round"/>
+      <circle cx="227" cy="150" r="47" fill="#fff" stroke="#2465c6" stroke-width="10"/>
+      <path d="m206 150 14 14 26-29" stroke="#19755f" stroke-width="9" stroke-linecap="round" stroke-linejoin="round" fill="none"/>
+      <path d="M285 46v24m-12-12h24M61 30v14m-7-7h14" stroke="#76adff" stroke-width="5" stroke-linecap="round"/>
+    </svg>
+  </section>
+  <section id="desk" hidden>
+    <div class="toolbar row">
+      <div>
+        <h1>경남은행 다시 ON 정기예금</h1>
+        <p class="row meta"><strong id="state" role="status"></strong><span id="stamp"></span></p>
+      </div>
+      <div class="row actions">
+        <button id="rerun"><svg aria-hidden="true"><use href="#refresh"/></svg><span>다시 점검</span></button>
+        <button id="notify" class="primary" aria-haspopup="dialog"><svg aria-hidden="true"><use href="#mailIcon"/></svg><span>담당자에게 안내</span></button>
+      </div>
+    </div>
+    <p id="requestInfo" role="status"></p>
+    <div class="layout">
+      <section class="panel directory" aria-label="점검 항목">
+        <div class="switch" role="group" aria-label="항목 필터">
+          <button id="pending" aria-pressed="true">확인 필요 <b></b></button>
+          <button id="all" aria-pressed="false">전체 <b></b></button>
+        </div>
+        <div id="list"></div>
+      </section>
+      <article class="panel" aria-labelledby="item">
+        <div class="row heading"><h2 id="item" tabindex="-1"></h2><span id="tag" class="tag"></span></div>
+        <div class="comparison">
+          <div><span id="first"></span><strong id="web"></strong></div>
+          <svg aria-hidden="true"><use href="#compare"/></svg>
+          <div><span id="second"></span><strong id="pdf"></strong></div>
+        </div>
+        <h3 id="reason"></h3>
+        <p id="why"></p>
+        <section class="script">
+          <div class="row"><h3 class="row"><svg aria-hidden="true"><use href="#chat"/></svg>고객 안내 예시</h3>
+            <button id="copy"><svg aria-hidden="true"><use href="#duplicate"/></svg><span>문구 복사</span></button>
+          </div>
+          <p id="phrase"></p>
+          <small id="feedback" role="status"></small>
+        </section>
+        <details id="evidence">
+          <summary>원문 근거 보기</summary>
+          <p id="note"></p>
+          <h4 id="native"></h4><p id="excerpt"></p>
+          <h4 id="scan"></h4><p id="recognized"></p>
+          <a id="preview" rel="noopener" target="_blank">원문 대조 화면 열기 ↗</a>
+        </details>
+        <div class="row sources">
+          <a id="source" rel="noopener" target="_blank"></a>
+          <a id="original" rel="noopener" target="_blank"></a>
+        </div>
+      </article>
+    </div>
+  </section>
+</main>
+<dialog id="ops" aria-labelledby="opsTitle">
+  <div class="dialogHead row">
+    <h2 id="opsTitle">RPA 담당자용</h2>
+    <button aria-label="닫기" class="close"><svg aria-hidden="true"><use href="#close"/></svg></button>
+  </div>
+  <div class="tabs row" role="group" aria-label="운영 정보">
+    <button id="logs" aria-pressed="true">실행 로그</button>
+    <button id="runs" aria-pressed="false">실행 이력</button>
+    <button id="reload"><svg aria-hidden="true"><use href="#refresh"/></svg>새로고침</button>
+  </div>
+  <p id="warning" role="alert"></p>
+  <p id="hint" role="status"></p>
+  <pre id="log" tabindex="0" aria-label="최근 실행 로그"></pre>
+  <div id="history" tabindex="0" aria-label="최근 실행 이력" hidden>
+    <table><thead><tr><th>시작 시각</th><th>결과</th><th>소요 시간</th><th>거래 조건</th><th>필수 안내</th><th>재검토</th><th>오류 요약</th></tr></thead>
+    <tbody id="records"></tbody></table>
+  </div>
+</dialog>
+<dialog id="mail" aria-labelledby="mailTitle">
+  <div class="dialogHead row">
+    <h2 id="mailTitle">담당자에게 안내</h2>
+    <button aria-label="닫기" class="close"><svg aria-hidden="true"><use href="#close"/></svg></button>
+  </div>
+  <div class="letter">
+    <dl>
+      <dt id="from">보내는 사람</dt><dd id="sender"></dd>
+      <dt>받는 사람</dt><dd id="recipient"></dd>
+      <dt>제목</dt><dd id="subject"></dd>
+      <dt>첨부</dt><dd class="row" id="files"><span id="csv"></span><a id="report" target="_blank" rel="noopener"></a></dd>
+    </dl>
+    <p id="body"></p>
+  </div>
+  <footer>
+    <p role="status" id="notice"></p>
+    <div class="row">
+      <button class="close">닫기</button>
+      <a class="button" id="draft" download="DisclosureCheck.eml">메일 초안 저장</a>
+      <button class="primary" id="send"><svg aria-hidden="true"><use href="#mailIcon"/></svg>메일 보내기</button>
+    </div>
+  </footer>
+</dialog>
+</body>
+</html>

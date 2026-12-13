@@ -20,7 +20,8 @@ const items=checks.concat(guides);
 const $=id=>document.getElementById(id), ok=x=>['양쪽 확인','일치'].includes(x.state)&&!x.note.includes('기준 미확인'), tabs=[...document.querySelectorAll('nav button')];
 $('source').href=source;$('source').textContent='홈페이지 금리표 '+(date||'조회일 미확인')+' ↗';
 $('edition').textContent='상품설명서 '+(edition||'작성일 미확인');
-let selected=items.find(x=>!ok(x))||items[0], filter=0, page=1, zoom=100;
+const requested=location.hash.match(/^#item-(\d+)$/);
+let selected=(requested && items[Number(requested[1])-1])||items.find(x=>!ok(x))||items[0], filter=0, page=1, zoom=100;
 $('total').textContent=items.length;$('checked').textContent=items.filter(ok).length;$('pending').textContent=items.filter(x=>!ok(x)).length;
 function position(){
  const y=page===(selected.pdf||selected.ocr)?selected.y:-1;
@@ -55,4 +56,5 @@ tabs.forEach((t,i)=>t.onclick=()=>{filter=i;draw()});
 $('next').onclick=()=>show(page+1);$('prev').onclick=()=>show(page-1);
 $('plus').onclick=()=>{zoom=Math.min(200,zoom+25);show(page)};$('minus').onclick=()=>{zoom=Math.max(50,zoom-25);show(page)};
 draw()
+if(requested)$('list').querySelector('.active')?.scrollIntoView({block:'nearest'});
 </script></html>
