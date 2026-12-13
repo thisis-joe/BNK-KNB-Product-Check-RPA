@@ -1,4 +1,4 @@
-<?xml version="1.0"?>
+<?xml version="1.0" encoding="UTF-8"?>
 <Activity xmlns="http://schemas.microsoft.com/netfx/2009/xaml/activities" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" xmlns:s="clr-namespace:System;assembly=System.Private.CoreLib" xmlns:scg="clr-namespace:System.Collections.Generic;assembly=System.Private.CoreLib" xmlns:st="clr-namespace:System.Text;assembly=System.Private.CoreLib" xmlns:io="clr-namespace:System.IO;assembly=System.Private.CoreLib" x:Class="Main">
   <TextExpression.NamespacesForImplementation>
     <scg:List x:TypeArguments="x:String">
@@ -16,7 +16,7 @@
       <AssemblyReference>System.Text.RegularExpressions</AssemblyReference>
     </scg:List>
   </TextExpression.ReferencesForImplementation>
-  <Sequence DisplayName="&#xAE30;&#xC5C5;&#xC5EC;&#xC2E0; &#xC11C;&#xB958; &#xC811;&#xC218; &#xC810;&#xAC80;">
+  <Sequence DisplayName="기업여신 서류 접수 점검">
     <Sequence.Variables>
       <Variable x:TypeArguments="s:String[]" Name="apps"/>
       <Variable x:TypeArguments="s:String[]" Name="docs"/>
@@ -26,7 +26,7 @@
       <Variable x:TypeArguments="x:String" Name="statusText"/>
       <Variable x:TypeArguments="x:String" Name="report"/>
     </Sequence.Variables>
-    <Assign DisplayName="&#xC2E0;&#xCCAD;&#xB300;&#xC7A5; &#xC77D;&#xAE30;">
+    <Assign DisplayName="신청대장 읽기">
       <Assign.To>
         <OutArgument x:TypeArguments="s:String[]">[apps]</OutArgument>
       </Assign.To>
@@ -34,7 +34,7 @@
         <InArgument x:TypeArguments="s:String[]">[System.IO.File.ReadAllLines("data/applications.csv")]</InArgument>
       </Assign.Value>
     </Assign>
-    <Assign DisplayName="&#xC811;&#xC218;&#xB300;&#xC7A5; &#xC77D;&#xAE30;">
+    <Assign DisplayName="접수대장 읽기">
       <Assign.To>
         <OutArgument x:TypeArguments="s:String[]">[docs]</OutArgument>
       </Assign.To>
@@ -42,20 +42,20 @@
         <InArgument x:TypeArguments="s:String[]">[System.IO.File.ReadAllLines("data/receipts.csv")]</InArgument>
       </Assign.Value>
     </Assign>
-    <If DisplayName="&#xC785;&#xB825; &#xD615;&#xC2DD; &#xBC0F; &#xC2E0;&#xCCAD;&#xBC88;&#xD638; &#xC911;&#xBCF5; &#xAC80;&#xC0AC;" Condition="[apps.Length &lt; 2 OrElse docs.Length &lt; 1 OrElse apps(0) &lt;&gt; &quot;&#xC811;&#xC218;&#xBC88;&#xD638;,&#xAE30;&#xC5C5;&#xCF54;&#xB4DC;&quot; OrElse docs(0) &lt;&gt; &quot;&#xC811;&#xC218;&#xBC88;&#xD638;,&#xAE30;&#xC5C5;&#xCF54;&#xB4DC;,&#xC0AC;&#xC5C5;&#xC790;&#xB4F1;&#xB85D;&#xC99D;,&#xC7AC;&#xBB34;&#xC81C;&#xD45C;&quot; OrElse apps.Skip(1).Any(Function(r) Not System.Text.RegularExpressions.Regex.IsMatch(r, &quot;^A[0-9]{3},C[0-9]{3}$&quot;)) OrElse docs.Skip(1).Any(Function(r) Not System.Text.RegularExpressions.Regex.IsMatch(r, &quot;^A[0-9]{3},C[0-9]{3},[YN],[YN]$&quot;)) OrElse apps.Skip(1).Select(Function(r) r.Split(&quot;,&quot;c)(0)).Distinct().Count() &lt;&gt; apps.Length - 1]">
+    <If DisplayName="입력 형식 및 신청번호 중복 검사" Condition="[apps.Length &lt; 2 OrElse docs.Length &lt; 1 OrElse apps(0) &lt;&gt; &quot;접수번호,기업코드&quot; OrElse docs(0) &lt;&gt; &quot;접수번호,기업코드,사업자등록증,재무제표&quot; OrElse apps.Skip(1).Any(Function(r) Not System.Text.RegularExpressions.Regex.IsMatch(r, &quot;^A[0-9]{3},C[0-9]{3}$&quot;)) OrElse docs.Skip(1).Any(Function(r) Not System.Text.RegularExpressions.Regex.IsMatch(r, &quot;^A[0-9]{3},C[0-9]{3},[YN],[YN]$&quot;)) OrElse apps.Skip(1).Select(Function(r) r.Split(&quot;,&quot;c)(0)).Distinct().Count() &lt;&gt; apps.Length - 1]">
       <If.Then>
-        <Throw Exception="[New System.IO.InvalidDataException(&quot;&#xB300;&#xC7A5; &#xD5E4;&#xB354;, &#xCF54;&#xB4DC; &#xD615;&#xC2DD;, &#xC2E0;&#xCCAD;&#xBC88;&#xD638; &#xC911;&#xBCF5;&#xC744; &#xD655;&#xC778;&#xD558;&#xC138;&#xC694;.&quot;)]"/>
+        <Throw Exception="[New System.IO.InvalidDataException(&quot;대장 헤더, 코드 형식, 신청번호 중복을 확인하세요.&quot;)]"/>
       </If.Then>
     </If>
-    <Assign DisplayName="&#xACB0;&#xACFC; &#xD5E4;&#xB354; &#xC0DD;&#xC131;">
+    <Assign DisplayName="결과 헤더 생성">
       <Assign.To>
         <OutArgument x:TypeArguments="x:String">[report]</OutArgument>
       </Assign.To>
       <Assign.Value>
-        <InArgument x:TypeArguments="x:String">["&#xC811;&#xC218;&#xBC88;&#xD638;,&#xCC98;&#xB9AC;&#xC0C1;&#xD0DC;,&#xC0AC;&#xC720;" &amp; Environment.NewLine]</InArgument>
+        <InArgument x:TypeArguments="x:String">["접수번호,처리상태,사유" &amp; Environment.NewLine]</InArgument>
       </Assign.Value>
     </Assign>
-    <Assign DisplayName="&#xD5E4;&#xB354; &#xC81C;&#xC678;">
+    <Assign DisplayName="헤더 제외">
       <Assign.To>
         <OutArgument x:TypeArguments="x:Int32">[i]</OutArgument>
       </Assign.To>
@@ -63,9 +63,9 @@
         <InArgument x:TypeArguments="x:Int32">[1]</InArgument>
       </Assign.Value>
     </Assign>
-    <While DisplayName="&#xC2E0;&#xCCAD; &#xAC74;&#xBCC4; &#xB300;&#xC870;" Condition="[i &lt; apps.Length]">
+    <While DisplayName="신청 건별 대조" Condition="[i &lt; apps.Length]">
       <Sequence>
-        <Assign DisplayName="&#xC811;&#xC218;&#xBC88;&#xD638; &#xCD94;&#xCD9C;">
+        <Assign DisplayName="접수번호 추출">
           <Assign.To>
             <OutArgument x:TypeArguments="x:String">[keyId]</OutArgument>
           </Assign.To>
@@ -73,7 +73,7 @@
             <InArgument x:TypeArguments="x:String">[apps(i).Split(","c)(0)]</InArgument>
           </Assign.Value>
         </Assign>
-        <Assign DisplayName="&#xAC19;&#xC740; &#xBC88;&#xD638;&#xC758; &#xC811;&#xC218; &#xB0B4;&#xC5ED; &#xC870;&#xD68C;">
+        <Assign DisplayName="같은 번호의 접수 내역 조회">
           <Assign.To>
             <OutArgument x:TypeArguments="s:String[]">[matches]</OutArgument>
           </Assign.To>
@@ -81,84 +81,84 @@
             <InArgument x:TypeArguments="s:String[]">[docs.Skip(1).Where(Function(r) r.StartsWith(keyId &amp; ",", StringComparison.Ordinal)).ToArray()]</InArgument>
           </Assign.Value>
         </Assign>
-        <If DisplayName="&#xBBF8;&#xC811;&#xC218;" Condition="[matches.Length = 0]">
+        <If DisplayName="미접수" Condition="[matches.Length = 0]">
           <If.Then>
-            <Assign DisplayName="&#xBBF8;&#xC811;&#xC218;">
+            <Assign DisplayName="미접수">
               <Assign.To>
                 <OutArgument x:TypeArguments="x:String">[statusText]</OutArgument>
               </Assign.To>
               <Assign.Value>
-                <InArgument x:TypeArguments="x:String">["&#xBCF4;&#xC644;&#xC694;&#xCCAD;,&#xC11C;&#xB958; &#xBBF8;&#xC811;&#xC218;"]</InArgument>
+                <InArgument x:TypeArguments="x:String">["보완요청,서류 미접수"]</InArgument>
               </Assign.Value>
             </Assign>
           </If.Then>
           <If.Else>
-            <If DisplayName="&#xC911;&#xBCF5; &#xB0B4;&#xC5ED;" Condition="[matches.Length &gt; 1]">
+            <If DisplayName="중복 내역" Condition="[matches.Length &gt; 1]">
               <If.Then>
-                <Assign DisplayName="&#xC911;&#xBCF5; &#xB0B4;&#xC5ED;">
+                <Assign DisplayName="중복 내역">
                   <Assign.To>
                     <OutArgument x:TypeArguments="x:String">[statusText]</OutArgument>
                   </Assign.To>
                   <Assign.Value>
-                    <InArgument x:TypeArguments="x:String">["&#xB2F4;&#xB2F9;&#xC790;&#xAC80;&#xD1A0;,&#xC811;&#xC218; &#xB0B4;&#xC5ED; &#xC911;&#xBCF5;"]</InArgument>
+                    <InArgument x:TypeArguments="x:String">["담당자검토,접수 내역 중복"]</InArgument>
                   </Assign.Value>
                 </Assign>
               </If.Then>
               <If.Else>
-                <If DisplayName="&#xAE30;&#xC5C5;&#xCF54;&#xB4DC; &#xBE44;&#xAD50;" Condition="[matches(0).Split(&quot;,&quot;c)(1) &lt;&gt; apps(i).Split(&quot;,&quot;c)(1)]">
+                <If DisplayName="기업코드 비교" Condition="[matches(0).Split(&quot;,&quot;c)(1) &lt;&gt; apps(i).Split(&quot;,&quot;c)(1)]">
                   <If.Then>
-                    <Assign DisplayName="&#xAE30;&#xC5C5;&#xCF54;&#xB4DC; &#xBE44;&#xAD50;">
+                    <Assign DisplayName="기업코드 비교">
                       <Assign.To>
                         <OutArgument x:TypeArguments="x:String">[statusText]</OutArgument>
                       </Assign.To>
                       <Assign.Value>
-                        <InArgument x:TypeArguments="x:String">["&#xB2F4;&#xB2F9;&#xC790;&#xAC80;&#xD1A0;,&#xAE30;&#xC5C5;&#xCF54;&#xB4DC; &#xBD88;&#xC77C;&#xCE58;"]</InArgument>
+                        <InArgument x:TypeArguments="x:String">["담당자검토,기업코드 불일치"]</InArgument>
                       </Assign.Value>
                     </Assign>
                   </If.Then>
                   <If.Else>
-                    <If DisplayName="&#xB450; &#xC11C;&#xB958; &#xB204;&#xB77D;" Condition="[matches(0).EndsWith(&quot;,N,N&quot;)]">
+                    <If DisplayName="두 서류 누락" Condition="[matches(0).EndsWith(&quot;,N,N&quot;)]">
                       <If.Then>
-                        <Assign DisplayName="&#xB450; &#xC11C;&#xB958; &#xB204;&#xB77D;">
+                        <Assign DisplayName="두 서류 누락">
                           <Assign.To>
                             <OutArgument x:TypeArguments="x:String">[statusText]</OutArgument>
                           </Assign.To>
                           <Assign.Value>
-                            <InArgument x:TypeArguments="x:String">["&#xBCF4;&#xC644;&#xC694;&#xCCAD;,&#xD544;&#xC218;&#xC11C;&#xB958; &#xBAA8;&#xB450; &#xB204;&#xB77D;"]</InArgument>
+                            <InArgument x:TypeArguments="x:String">["보완요청,필수서류 모두 누락"]</InArgument>
                           </Assign.Value>
                         </Assign>
                       </If.Then>
                       <If.Else>
-                        <If DisplayName="&#xC0AC;&#xC5C5;&#xC790;&#xB4F1;&#xB85D;&#xC99D; &#xB204;&#xB77D;" Condition="[matches(0).EndsWith(&quot;,N,Y&quot;)]">
+                        <If DisplayName="사업자등록증 누락" Condition="[matches(0).EndsWith(&quot;,N,Y&quot;)]">
                           <If.Then>
-                            <Assign DisplayName="&#xC0AC;&#xC5C5;&#xC790;&#xB4F1;&#xB85D;&#xC99D; &#xB204;&#xB77D;">
+                            <Assign DisplayName="사업자등록증 누락">
                               <Assign.To>
                                 <OutArgument x:TypeArguments="x:String">[statusText]</OutArgument>
                               </Assign.To>
                               <Assign.Value>
-                                <InArgument x:TypeArguments="x:String">["&#xBCF4;&#xC644;&#xC694;&#xCCAD;,&#xC0AC;&#xC5C5;&#xC790;&#xB4F1;&#xB85D;&#xC99D; &#xB204;&#xB77D;"]</InArgument>
+                                <InArgument x:TypeArguments="x:String">["보완요청,사업자등록증 누락"]</InArgument>
                               </Assign.Value>
                             </Assign>
                           </If.Then>
                           <If.Else>
-                            <If DisplayName="&#xC7AC;&#xBB34;&#xC81C;&#xD45C; &#xB204;&#xB77D;" Condition="[matches(0).EndsWith(&quot;,Y,N&quot;)]">
+                            <If DisplayName="재무제표 누락" Condition="[matches(0).EndsWith(&quot;,Y,N&quot;)]">
                               <If.Then>
-                                <Assign DisplayName="&#xC7AC;&#xBB34;&#xC81C;&#xD45C; &#xB204;&#xB77D;">
+                                <Assign DisplayName="재무제표 누락">
                                   <Assign.To>
                                     <OutArgument x:TypeArguments="x:String">[statusText]</OutArgument>
                                   </Assign.To>
                                   <Assign.Value>
-                                    <InArgument x:TypeArguments="x:String">["&#xBCF4;&#xC644;&#xC694;&#xCCAD;,&#xC7AC;&#xBB34;&#xC81C;&#xD45C; &#xB204;&#xB77D;"]</InArgument>
+                                    <InArgument x:TypeArguments="x:String">["보완요청,재무제표 누락"]</InArgument>
                                   </Assign.Value>
                                 </Assign>
                               </If.Then>
                               <If.Else>
-                                <Assign DisplayName="&#xC11C;&#xB958; &#xAD6C;&#xBE44;">
+                                <Assign DisplayName="서류 구비">
                                   <Assign.To>
                                     <OutArgument x:TypeArguments="x:String">[statusText]</OutArgument>
                                   </Assign.To>
                                   <Assign.Value>
-                                    <InArgument x:TypeArguments="x:String">["&#xC810;&#xAC80;&#xC644;&#xB8CC;,&#xD544;&#xC218;&#xC11C;&#xB958; &#xD655;&#xC778;"]</InArgument>
+                                    <InArgument x:TypeArguments="x:String">["점검완료,필수서류 확인"]</InArgument>
                                   </Assign.Value>
                                 </Assign>
                               </If.Else>
@@ -173,8 +173,8 @@
             </If>
           </If.Else>
         </If>
-        <WriteLine DisplayName="&#xCC98;&#xB9AC; &#xB85C;&#xADF8;" Text="[keyId &amp; &quot; &quot; &amp; statusText]"/>
-        <Assign DisplayName="&#xACB0;&#xACFC; &#xD589; &#xCD94;&#xAC00;">
+        <WriteLine DisplayName="처리 로그" Text="[keyId &amp; &quot; &quot; &amp; statusText]"/>
+        <Assign DisplayName="결과 행 추가">
           <Assign.To>
             <OutArgument x:TypeArguments="x:String">[report]</OutArgument>
           </Assign.To>
@@ -182,7 +182,7 @@
             <InArgument x:TypeArguments="x:String">[report &amp; keyId &amp; "," &amp; statusText &amp; Environment.NewLine]</InArgument>
           </Assign.Value>
         </Assign>
-        <Assign DisplayName="&#xB2E4;&#xC74C; &#xC2E0;&#xCCAD;">
+        <Assign DisplayName="다음 신청">
           <Assign.To>
             <OutArgument x:TypeArguments="x:Int32">[i]</OutArgument>
           </Assign.To>
@@ -192,11 +192,11 @@
         </Assign>
       </Sequence>
     </While>
-    <InvokeMethod DisplayName="Excel&#xC6A9; CSV &#xB36E;&#xC5B4;&#xC4F0;&#xAE30;" TargetType="io:File" MethodName="WriteAllText">
+    <InvokeMethod DisplayName="Excel용 CSV 덮어쓰기" TargetType="io:File" MethodName="WriteAllText">
       <InArgument x:TypeArguments="x:String">report.csv</InArgument>
       <InArgument x:TypeArguments="x:String">[report]</InArgument>
       <InArgument x:TypeArguments="st:Encoding">[System.Text.Encoding.UTF8]</InArgument>
     </InvokeMethod>
-    <WriteLine DisplayName="&#xC644;&#xB8CC; &#xB85C;&#xADF8;" Text="[&quot;report.csv &#xC800;&#xC7A5; &#xC644;&#xB8CC; &quot; &amp; (i-1).ToString() &amp; &quot;&#xAC74;&quot;]"/>
+    <WriteLine DisplayName="완료 로그" Text="[&quot;report.csv 저장 완료 &quot; &amp; (i-1).ToString() &amp; &quot;건&quot;]"/>
   </Sequence>
 </Activity>
