@@ -36,8 +36,10 @@ async function verify(browser) {
     }
   }
 
-  const home = page.getByRole('link', {name:'DisclosureCheck 홈'});
+  const home = page.getByRole('link', {name:'BNK경남은행 금융상품 점검 자동화 RPA 홈'});
   assert.equal(await home.count(), 1);
+  assert.equal(await page.title(), 'BNK경남은행 금융상품 점검 자동화 RPA · 창구 상담 지원');
+  assert.equal(await page.locator('#draft').getAttribute('download'), 'BNK-KNB-Product-Check-RPA.eml');
   assert.equal(await home.locator('img,svg').count(), 0);
   await page.keyboard.press('Tab');
   assert.equal(await page.evaluate(() => document.activeElement.textContent), '본문 바로가기');
