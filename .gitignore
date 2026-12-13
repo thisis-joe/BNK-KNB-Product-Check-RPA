@@ -1,0 +1,8 @@
+.DS_Store
+.local/
+.settings/
+.objects/
+report.csv
+*.nupkg
+bin/
+obj/
