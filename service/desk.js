@@ -200,8 +200,8 @@ function findAnchor(doc, type) {
     return {page:selected.page, y:selected.y};
   if (!doc?.locations || version?.unverified?.includes(type)) return null;
   const rules = [
-    [/최소|최저/, ['최저가입금액','가입금액','계약금액']],
-    [/최대/, ['최고한도','가입금액','계약금액']],
+    [/최[소저]\s*가입금액/, ['최저가입금액','가입금액','계약금액']],
+    [/최대\s*가입금액/, ['최고한도','가입금액','계약금액']],
     [/가입기간/, ['가입기간','계약기간']],
     [/가입금액/, ['가입금액','계약금액']],
     [/가입대상/, ['가입대상']],
