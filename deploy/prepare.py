@@ -3,7 +3,6 @@ import os
 import plistlib
 import secrets
 import shutil
-import subprocess
 from pathlib import Path
 
 os.umask(0o077)
@@ -16,20 +15,12 @@ if not node.is_file() or not (home / 'dotnet/dotnet').is_file():
     raise SystemExit('Set PATH for Node and install the .NET 8 SDK in ../dotnet first')
 
 
-def secret(name, generate):
-    file = private / name
-    if not file.exists():
-        with file.open('x') as out:
-            out.write(generate() + '\n')
-    return file.read_text().strip()
-
-
-key = secret('proxy.key', lambda: secrets.token_hex(32))
-password = secret('password', lambda: secrets.token_urlsafe(24))
+key_file = private / 'proxy.key'
+if not key_file.exists():
+    with key_file.open('x') as out:
+        out.write(secrets.token_hex(32) + '\n')
+key = key_file.read_text().strip()
 (private / 'upstream.conf').write_text(f'proxy_set_header X-KNB-Key "{key}";\n')
-auth = subprocess.check_output(['/usr/sbin/htpasswd', '-niB', '-C', '8', 'joseph'],
-                               input=password + '\n', text=True)
-(private / 'auth').write_text(auth.strip() + '\n')
 (home / 'compose.env').write_text(f'KNB_UID={os.getuid()}\nKNB_GID={os.getgid()}\n')
 
 label = 'local.joseph.knb-rpa'
