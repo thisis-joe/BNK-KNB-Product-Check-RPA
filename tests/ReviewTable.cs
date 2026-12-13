@@ -25,7 +25,7 @@ public class ReviewTable
 
     public ModelReply? Reply(string item) => replies.GetValueOrDefault(item.Normalize());
 
-    public void Run()
+    public void Run(WorkflowSettings settings)
     {
         using var process = Process.Start(new ProcessStartInfo("/usr/bin/swift", "RAG.swift") {
             RedirectStandardInput = true, RedirectStandardOutput = true, UseShellExecute = false
@@ -35,9 +35,9 @@ public class ReviewTable
             var output = process.StandardOutput.ReadToEndAsync();
             var input = process.StandardInput.BaseStream;
             input.WriteAsync(JsonSerializer.SerializeToUtf8Bytes(requests)).AsTask()
-                .WaitAsync(TimeSpan.FromSeconds(30)).GetAwaiter().GetResult();
+                .WaitAsync(TimeSpan.FromSeconds(settings.ModelInputSeconds)).GetAwaiter().GetResult();
             input.Close();
-            if (!process.WaitForExit(120000)) throw new TimeoutException("RAG 응답 시간 초과");
+            if (!process.WaitForExit(settings.ModelResponseSeconds * 1000)) throw new TimeoutException("RAG 응답 시간 초과");
             if (process.ExitCode != 0) throw new IOException($"RAG 종료 코드 {process.ExitCode}");
             replies = JsonSerializer.Deserialize<Dictionary<string, ModelReply>>(output.GetAwaiter().GetResult(),
                 new JsonSerializerOptions { PropertyNamingPolicy = JsonNamingPolicy.CamelCase })
@@ -54,9 +54,9 @@ public class ReviewTable
     }
 
     // Markdown compatibility for preview/build.swift until report composition moves to XAML.
-    public void Save()
+    public void Save(WorkflowSettings settings)
     {
-        var sources = File.ReadAllLines("data/sources.txt");
+        var sources = settings.Sources;
         var comparisons = JsonSerializer.Deserialize<Dictionary<string,string>[]>(
             File.ReadAllText("comparison.json"))!;
         var first = comparisons[0];

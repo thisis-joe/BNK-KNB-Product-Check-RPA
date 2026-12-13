@@ -47,7 +47,7 @@ try
     Directory.CreateDirectory("workflows");
     foreach (var module in Directory.GetFiles(Path.Combine(root, "workflows"), "*.xaml"))
         File.Copy(module, Path.Combine("workflows", Path.GetFileName(module)));
-    foreach (var file in new[] { "data/criteria.md", "data/sources.txt", "data/home.html", "OCR.swift", "RAG.swift", "data/product.pdf", "data/checklist.csv" })
+    foreach (var file in new[] { "data/criteria.md", "data/workflow.json", "data/sources.txt", "data/home.html", "OCR.swift", "RAG.swift", "data/product.pdf", "data/checklist.csv" })
         File.Copy(Path.Combine(root, file), file);
     for (var run = 1; run <= 2; run++)
     {

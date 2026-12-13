@@ -32,7 +32,7 @@ def inspect():
             work = Path(folder)
             shutil.copytree(ROOT / "workflows", work / "workflows")
             for name in ("Main.xaml", "OCR.swift", "RAG.swift",
-                         "data/criteria.md", "data/checklist.csv", "data/sources.txt",
+                         "data/criteria.md", "data/checklist.csv", "data/workflow.json", "data/sources.txt",
                          "preview/build.swift", "preview/template.html"):
                 (work / name).parent.mkdir(exist_ok=True)
                 shutil.copy(ROOT / name, work / name)

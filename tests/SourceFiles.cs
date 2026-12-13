@@ -21,14 +21,14 @@ public sealed class SourceFiles : IDisposable
         }
     }
 
-    public int DownloadHttps(string url, bool pdf)
+    public int DownloadHttps(string url, bool pdf, int timeoutSeconds)
     {
         var start = new ProcessStartInfo("curl")
         {
             UseShellExecute = false,
             RedirectStandardOutput = true,
             ArgumentList = { "-q", "-fsSL", "--proto", "=https", "--proto-redir", "=https",
-                "--max-time", "60", "-o", pdf ? Pdf : Home, "-w", "%{http_code}", "--", url }
+                "--max-time", timeoutSeconds.ToString(System.Globalization.CultureInfo.InvariantCulture), "-o", pdf ? Pdf : Home, "-w", "%{http_code}", "--", url }
         };
         using var process = Process.Start(start)!;
         var status = process.StandardOutput.ReadToEnd();

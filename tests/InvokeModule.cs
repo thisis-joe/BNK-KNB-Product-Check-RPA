@@ -8,6 +8,7 @@ namespace Disclosure;
 public sealed class InvokeModule : CodeActivity
 {
     public required string Module { get; set; }
+    public InArgument<WorkflowSettings>? Settings { get; set; }
     public InArgument<EvidenceTable>? Evidence { get; set; }
     public InArgument<ReviewTable>? Reviews { get; set; }
     private Activity? definition;
@@ -17,6 +18,7 @@ public sealed class InvokeModule : CodeActivity
         definition ??= ActivityXamlServices.Load(Path.Combine("workflows", Module + ".xaml"),
             new ActivityXamlServicesSettings { CompileExpressions = true });
         var inputs = new Dictionary<string, object>();
+        if (Settings?.Expression != null) inputs.Add(nameof(Settings), Settings.Get(context));
         if (Evidence?.Expression != null) inputs.Add(nameof(Evidence), Evidence.Get(context));
         if (Reviews?.Expression != null) inputs.Add(nameof(Reviews), Reviews.Get(context));
         WorkflowInvoker.Invoke(definition, inputs);

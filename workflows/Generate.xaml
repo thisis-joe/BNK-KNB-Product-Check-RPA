@@ -1,6 +1,7 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <Activity xmlns="http://schemas.microsoft.com/netfx/2009/xaml/activities" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" xmlns:proc="clr-namespace:System.Diagnostics;assembly=System.Diagnostics.Process" xmlns:s="clr-namespace:System;assembly=System.Private.CoreLib" xmlns:scg="clr-namespace:System.Collections.Generic;assembly=System.Private.CoreLib" xmlns:st="clr-namespace:System.Text;assembly=System.Private.CoreLib" xmlns:io="clr-namespace:System.IO;assembly=System.Private.CoreLib" xmlns:rx="clr-namespace:System.Text.RegularExpressions;assembly=System.Text.RegularExpressions" xmlns:local="clr-namespace:Disclosure;assembly=Verify" x:Class="Generate">
   <x:Members>
+    <x:Property Name="Settings" Type="InArgument(local:WorkflowSettings)"/>
     <x:Property Name="Reviews" Type="InArgument(local:ReviewTable)"/>
   </x:Members>
   <TextExpression.NamespacesForImplementation>
@@ -32,6 +33,7 @@
             <TryCatch.Try>
               <InvokeMethod DisplayName="Swift 추론 요청 및 응답 수신" MethodName="Run">
                 <InvokeMethod.TargetObject><InArgument x:TypeArguments="local:ReviewTable">[reviews]</InArgument></InvokeMethod.TargetObject>
+                <InArgument x:TypeArguments="local:WorkflowSettings">[settings]</InArgument>
               </InvokeMethod>
             </TryCatch.Try>
             <TryCatch.Catches>
@@ -92,6 +94,7 @@
     </If>
     <InvokeMethod DisplayName="review.md 저장" MethodName="Save">
       <InvokeMethod.TargetObject><InArgument x:TypeArguments="local:ReviewTable">[reviews]</InArgument></InvokeMethod.TargetObject>
+      <InArgument x:TypeArguments="local:WorkflowSettings">[settings]</InArgument>
     </InvokeMethod>
   </Sequence>
 </Activity>

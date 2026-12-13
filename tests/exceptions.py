@@ -45,7 +45,7 @@ class Exceptions(unittest.TestCase):
             (work / "data").mkdir()
             shutil.copytree(ROOT / "workflows", work / "workflows")
             for name in ("Main.xaml", "OCR.swift", "RAG.swift",
-                         "data/sources.txt", "data/criteria.md", "data/checklist.csv"):
+                         "data/workflow.json", "data/sources.txt", "data/criteria.md", "data/checklist.csv"):
                 shutil.copy(ROOT / name, work / name)
             for name in ("home.html", "product.pdf"):
                 shutil.copy(ROOT / "data" / name, work)

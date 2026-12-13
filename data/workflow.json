@@ -1,0 +1,9 @@
+{
+  "maxAttempts": 3,
+  "retryDelaySeconds": 1,
+  "downloadSeconds": 60,
+  "ocrSeconds": 180,
+  "modelInputSeconds": 30,
+  "modelResponseSeconds": 120,
+  "pdfSha256": "30d868f09682cd42bb4b65b81a1f98528d9d909c18381e547d660e8e485d01b4"
+}

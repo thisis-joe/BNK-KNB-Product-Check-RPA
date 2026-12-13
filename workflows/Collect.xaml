@@ -1,5 +1,8 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <Activity xmlns="http://schemas.microsoft.com/netfx/2009/xaml/activities" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" xmlns:proc="clr-namespace:System.Diagnostics;assembly=System.Diagnostics.Process" xmlns:s="clr-namespace:System;assembly=System.Private.CoreLib" xmlns:scg="clr-namespace:System.Collections.Generic;assembly=System.Private.CoreLib" xmlns:st="clr-namespace:System.Text;assembly=System.Private.CoreLib" xmlns:io="clr-namespace:System.IO;assembly=System.Private.CoreLib" xmlns:rx="clr-namespace:System.Text.RegularExpressions;assembly=System.Text.RegularExpressions" xmlns:local="clr-namespace:Disclosure;assembly=Verify" x:Class="Collect">
+  <x:Members>
+    <x:Property Name="Settings" Type="InArgument(local:WorkflowSettings)"/>
+  </x:Members>
   <TextExpression.NamespacesForImplementation>
     <scg:List x:TypeArguments="x:String">
       <x:String>System</x:String>
@@ -25,22 +28,14 @@
     <Sequence.Variables>
       <Variable x:TypeArguments="x:Int32" Name="attempt"/>
       <Variable x:TypeArguments="x:Int32" Name="code" Default="-1"/>
-      <Variable x:TypeArguments="s:String[]" Name="sources"/>
     </Sequence.Variables>
-    <Assign DisplayName="공식 상품 페이지와 PDF 주소 읽기">
-      <Assign.To><OutArgument x:TypeArguments="s:String[]">[sources]</OutArgument></Assign.To>
-      <Assign.Value><InArgument x:TypeArguments="s:String[]">[File.ReadAllLines("data/sources.txt")]</InArgument></Assign.Value>
-    </Assign>
-    <If Condition='[sources.Length &lt;&gt; 2 OrElse sources.Any(Function(url) Not url.StartsWith("https://m.knbank.co.kr/", StringComparison.OrdinalIgnoreCase))]'>
-      <If.Then><Throw Exception='[New IOException("공식 HTTPS 주소 확인 필요")]'/></If.Then>
-    </If>
-    <While DisplayName="최초 포함 최대 3회" Condition="[code &lt;&gt; 0 AndAlso attempt &lt; 3]">
+    <While DisplayName="설정된 최대 시도 횟수 적용" Condition="[code &lt;&gt; 0 AndAlso attempt &lt; settings.MaxAttempts]">
       <Sequence>
         <Assign>
           <Assign.To><OutArgument x:TypeArguments="x:Int32">[attempt]</OutArgument></Assign.To>
           <Assign.Value><InArgument x:TypeArguments="x:Int32">[attempt + 1]</InArgument></Assign.Value>
         </Assign>
-        <WriteLine Text='["수집 시도 " &amp; attempt.ToString() &amp; "/3"]'/>
+        <WriteLine Text='["수집 시도 " &amp; attempt.ToString() &amp; "/" &amp; settings.MaxAttempts.ToString()]'/>
         <Sequence DisplayName="시도별 임시 원본 검증 및 게시">
           <Sequence.Variables>
             <Variable x:TypeArguments="local:SourceFiles" Name="files" Default="[New SourceFiles()]"/>
@@ -53,7 +48,7 @@
                   <Sequence>
                     <Assign DisplayName="HTTPS로 임시 파일 다운로드">
                       <Assign.To><OutArgument x:TypeArguments="x:Int32">[code]</OutArgument></Assign.To>
-                      <Assign.Value><InArgument x:TypeArguments="x:Int32">[files.DownloadHttps(sources(sourceIndex), sourceIndex = 1)]</InArgument></Assign.Value>
+                      <Assign.Value><InArgument x:TypeArguments="x:Int32">[files.DownloadHttps(settings.Sources(sourceIndex), sourceIndex = 1, settings.DownloadSeconds)]</InArgument></Assign.Value>
                     </Assign>
                     <If Condition="[code = 22]">
                       <If.Then>
@@ -84,7 +79,7 @@
                             </Sequence>
                           </If.Then>
                           <If.Else>
-                            <If DisplayName="승인된 설명서 SHA-256 대조" Condition='[files.Digest &lt;&gt; "30d868f09682cd42bb4b65b81a1f98528d9d909c18381e547d660e8e485d01b4"]'>
+                            <If DisplayName="승인된 설명서 SHA-256 대조" Condition='[files.Digest &lt;&gt; settings.PdfSha256]'>
                               <If.Then><Throw Exception='[New InvalidDataException("PDF SHA-256 불일치")]'/></If.Then>
                             </If>
                           </If.Else>
@@ -118,11 +113,11 @@
         </Sequence>
         <If DisplayName="일시적 네트워크 또는 HTTP 오류만 재시도" Condition="[code &lt;&gt; 0]">
           <If.Then>
-            <If Condition="[attempt &lt; 3 AndAlso (code = 6 OrElse code = 7 OrElse code = 18 OrElse code = 28 OrElse code = 52 OrElse code = 55 OrElse code = 56 OrElse code = 175)]">
+            <If Condition="[attempt &lt; settings.MaxAttempts AndAlso (code = 6 OrElse code = 7 OrElse code = 18 OrElse code = 28 OrElse code = 52 OrElse code = 55 OrElse code = 56 OrElse code = 175)]">
               <If.Then>
                 <Sequence>
-                  <WriteLine Text='["일시적 수집 오류 코드 " &amp; code.ToString() &amp; " · " &amp; attempt.ToString() &amp; "초 후 재시도"]'/>
-                  <Delay Duration="[TimeSpan.FromSeconds(attempt)]"/>
+                  <WriteLine Text='["일시적 수집 오류 코드 " &amp; code.ToString() &amp; " · " &amp; (attempt * settings.RetryDelaySeconds).ToString() &amp; "초 후 재시도"]'/>
+                  <Delay Duration="[TimeSpan.FromSeconds(attempt * settings.RetryDelaySeconds)]"/>
                 </Sequence>
               </If.Then>
               <If.Else><Throw Exception='[New IOException("수집 실패 · 시도 " &amp; attempt.ToString() &amp; "회 · 코드 " &amp; code.ToString())]'/></If.Else>
