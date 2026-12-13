@@ -1,5 +1,6 @@
 """Local-only runner. Publish a complete result set after the workflow succeeds."""
 import csv
+import hmac
 import json
 import os
 import re
@@ -25,6 +26,12 @@ from service import handoff, batch, sources
 PORT = int(os.getenv("DISCLOSURE_PORT", "8765"))
 HISTORY = ROOT / ".local/history" / ("runs.sqlite3" if PORT == 8765 else f"{PORT}/runs.sqlite3")
 HOST = f"127.0.0.1:{PORT}"
+# A deployed runner stays on loopback and requires the web container's secret.
+SECRET_FILE = os.getenv("DISCLOSURE_PROXY_SECRET")
+PROXY_KEY = Path(SECRET_FILE).read_text().strip() if SECRET_FILE else None
+if SECRET_FILE and not re.fullmatch(r"[0-9a-f]{64}", PROXY_KEY):
+    raise ValueError("Invalid proxy secret")
+ORIGIN = "https://knb_rpa.thisis-joe.com" if PROXY_KEY else "http://" + HOST
 lock = threading.Lock()
 status = dict(running=False, message="점검을 시작하세요", version=0, log=[], completed="", historyWarning="",
               inspection="", failed=False, delivery="idle")
@@ -232,8 +239,16 @@ class Handler(BaseHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(body)
 
-    def do_GET(self):
+    def trusted(self):
         if self.headers.get("Host") != HOST:
+            return False
+        if PROXY_KEY is None:
+            return True
+        supplied = self.headers.get("X-KNB-Key", "")
+        return supplied.isascii() and hmac.compare_digest(supplied, PROXY_KEY)
+
+    def do_GET(self):
+        if not self.trusted():
             return self.reply(403)
         if self.path == "/":
             return self.reply(200, (ROOT / "service/index.html").read_bytes(), "text/html; charset=utf-8")
@@ -305,8 +320,8 @@ class Handler(BaseHTTPRequestHandler):
         return self.reply(404) if body is None else self.reply(200, body, mime)
 
     def do_POST(self):
-        if (self.path not in ("/api/run", "/api/send", "/api/deposits") or self.headers.get("Host") != HOST or
-                self.headers.get("Origin") != "http://" + HOST or self.headers.get("X-Run") != "1"):
+        if (self.path not in ("/api/run", "/api/send", "/api/deposits") or not self.trusted() or
+                self.headers.get("Origin") != ORIGIN or self.headers.get("X-Run") != "1"):
             return self.reply(403)
         if self.path == "/api/send":
             return self.reply(deliver(self.headers.get("X-Inspection")), b'{}')
