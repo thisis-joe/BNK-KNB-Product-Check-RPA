@@ -1,5 +1,7 @@
 # DisclosureCheck | 정기예금 상품설명서 점검 자동화
 
+[한국어·영어 프로젝트 안내서](docs/guide.html) · 로컬에서 `open docs/guide.html`로 열면 실행 사례와 처리 순서를 두 언어로 볼 수 있습니다.
+
 [경남은행 다시 ON 정기예금 공식 상품 페이지](https://m.knbank.co.kr/ib20/mnu/MBWSFM020101000?fnc_prd_no=0000211861&ib20_cur_mnu=MBWSFM020000000&ib20_cur_wgt=MBWSFM020LSTV01M&ib20_wc=MBWSFM020LSTV01M%3AMBWSFM021DETV01M)의 ‘약관 및 상품설명서’에 게시된 **2026.08.06 상품설명서**를 대상으로 한다. 심의번호 2026-A-1553, 총 4쪽이다.
 
 공식 홈페이지와 설명서의 거래 조건을 대조하고 설명서의 필수 안내 후보를 검색한다. 담당자는 값이 다르거나 근거가 부족한 항목부터 원문을 확인한다. 단일 상품의 HTML 구조와 설명서 버전에 맞춘 macOS 실습 프로젝트다.
