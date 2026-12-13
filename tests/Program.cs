@@ -121,6 +121,7 @@ try
         throw new Exception("누락 페이지 처리 실패");
     Console.WriteLine("PASS 최고금리 단독 누락, 3쪽 제외 시 두 항목 근거 미확인 및 생성 생략");
     EvidenceSearch.CheckBoundaries(workflow);
+    RagDecisions.Check(workflow);
 }
 finally
 {
