@@ -30,6 +30,8 @@ def condition(state, name, web, pdf):
                 if title == "약정금리" else "수치는 같아도 적용일과 우대 조건이 같은지 확인해야 합니다.",
                 f"두 자료에 표시된 {title} 수치는 같습니다. 가입일에 적용되는 조건을 확인해 안내드리겠습니다.")
     if state == "일치":
+        if re.fullmatch(r"[0-9]+원", web):
+            web = f"{int(web[:-1]):,}원"
         return ("일치", "두 자료에서 같은 가입 조건을 확인했습니다.",
                 f"홈페이지와 상품설명서에 표시된 {title} 조건은 모두 {web}입니다.")
     if state == "불일치":
@@ -133,7 +135,7 @@ def message(mail, attachments, draft=True):
         if mail.get(key):
             msg[field] = mail[key]
     msg["Subject"] = mail["subject"]
-    msg.set_content(mail["body"])
+    msg.set_content(mail["body"], cte="base64")
     for name, data in attachments.items():
         kind = ("text", "csv") if name.endswith(".csv") else ("application", "pdf")
         msg.add_attachment(data, maintype=kind[0], subtype=kind[1], filename=name)
@@ -153,9 +155,9 @@ def send(mail, attachments):
             smtp.login(os.environ["DISCLOSURE_SMTP_USER"], os.environ["DISCLOSURE_SMTP_PASSWORD"])
         try:
             smtp.send_message(msg)
-        except smtplib.SMTPResponseException:
+        except (smtplib.SMTPResponseException, smtplib.SMTPRecipientsRefused, smtplib.SMTPNotSupportedError):
             raise
-        except (smtplib.SMTPServerDisconnected, TimeoutError, ConnectionError) as error:
+        except OSError as error:
             raise Unconfirmed from error
     finally:
         smtp.close()

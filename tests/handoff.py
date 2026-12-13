@@ -1,5 +1,6 @@
 """Offline handoff checks. Never connect to an external mailbox."""
 import os
+import smtplib
 import sys
 import unittest
 from email import policy
@@ -79,6 +80,12 @@ class HandoffTests(unittest.TestCase):
                 self.assertEqual(msg["To"], "owner@example.org")
                 self.assertNotIn("X-Unsent", msg)
                 self.assertNotIn(b"secret", msg.as_bytes())
+                client.send_message.side_effect = smtplib.SMTPServerDisconnected()
+                with self.assertRaises(handoff.Unconfirmed):
+                    handoff.send(dict(brief, **handoff.settings()), files)
+                client.send_message.side_effect = smtplib.SMTPRecipientsRefused({})
+                with self.assertRaises(smtplib.SMTPRecipientsRefused):
+                    handoff.send(dict(brief, **handoff.settings()), files)
             with patch.dict(os.environ, DISCLOSURE_MAIL_TO="x@example.org,y@example.org"):
                 self.assertFalse(handoff.settings()["ready"])
 
