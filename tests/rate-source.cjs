@@ -194,6 +194,16 @@ const {readFile} = require('node:fs/promises');
       assert(await page.isVisible('#recognized'));
       assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
     }
+    await page.setViewportSize({width:1220,height:850});
+    await page.click('#context');
+    await select('가입대상');
+    await checkImage('#snapshot',audit.images[original.shots.info]);
+    await checkImage('#image','data:image/jpeg;base64,'+desk.pages[0]);
+    const mid = async selector => {
+      const box = await page.locator(selector).boundingBox();
+      return box.y + box.height/2;
+    };
+    assert(Math.abs(await mid('#webMark') - await mid('#mark')) < 18);
     await page.click('#matched');
     await select('가입기간');
     await checkImage('#snapshot',audit.images[original.shots.info]);

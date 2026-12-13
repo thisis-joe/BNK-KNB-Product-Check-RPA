@@ -248,7 +248,17 @@ function position() {
   $('mark').style.left = (anchor?.start || .07) * 100 + '%';
   $('mark').classList.toggle('endLabel', anchor?.start > .07);
   const paper = $('paper');
-  paper.scrollTop = $('mark').hidden ? 0 : y * $('image').height - paper.clientHeight * .42;
+  // Align the selected lines on wide screens, leaving space for surrounding text.
+  // Only position on navigation or load. Each original still scrolls independently.
+  let target = paper.clientHeight * .42;
+  const web = $('webMark');
+  if (web.offsetWidth && paper.getBoundingClientRect().left > $('webPaper').getBoundingClientRect().right) {
+    const rect = web.getBoundingClientRect();
+    const offset = rect.top + rect.height / 2 - paper.getBoundingClientRect().top;
+    if (offset >= 0 && offset <= paper.clientHeight)
+      target = Math.max(55, Math.min(offset, paper.clientHeight - 75));
+  }
+  paper.scrollTop = $('mark').hidden ? 0 : y * $('image').height - target;
   const center = (paper.scrollWidth - paper.clientWidth) / 2;
   const labelLeft = $('mark').offsetLeft - $('mark').firstElementChild.offsetWidth;
   paper.scrollLeft = $('mark').hidden || anchor?.start > .07 ? center : Math.min(center, labelLeft);
@@ -378,7 +388,10 @@ $('webLocate').onclick = () => {
     showCapture();
   } else locateCapture();
 };
-$('snapshot').onload = locateCapture;
+$('snapshot').onload = () => {
+  locateCapture();
+  if (version && !$('webMark').hidden && page === anchor?.page) position();
+};
 new ResizeObserver(locateCapture).observe($('snapshotLink'));
 
 function zoomCapture(amount) {
