@@ -196,7 +196,7 @@ let anchor = null;
 // Match the currently displayed PDF only. Related clauses do not prove a numerical rate.
 function findAnchor(doc, type) {
   const name = selected.name;
-  if (type === 'description' && !attachment && selected.page && selected.y >= 0 && selected.y <= 1)
+  if (type === 'description' && !attachment && selected.page && Number.isFinite(selected.y) && selected.y >= 0 && selected.y <= 1)
     return {page:selected.page, y:selected.y};
   if (!doc?.locations || version?.unverified?.includes(type)) return null;
   const rules = [
@@ -225,7 +225,7 @@ function findAnchor(doc, type) {
 function documentTools(doc, type) {
   anchor = findAnchor(doc, type);
   $('locate').disabled = !anchor;
-  text('anchorNote', !anchor ? '위치 미확인' : anchor.related ? '관련 조항 · 최고금리 수치 없음' :
+  text('anchorNote', !anchor ? '위치 미확인' : anchor.related ? '관련 조항 · 최고금리 수치 미확인' :
     type === 'terms' ? '관련 조항 · '+anchor.page+'쪽' : '');
   $('mark').title = 'PDF 본문에서 찾은 위치' + (anchor?.word ? ' · '+anchor.word : '');
   const download = $('download');
@@ -246,7 +246,9 @@ function position() {
   $('mark').style.top = y * 100 + '%';
   const paper = $('paper');
   paper.scrollTop = $('mark').hidden ? 0 : y * $('image').height - paper.clientHeight * .42;
-  paper.scrollLeft = Math.max(0, (paper.scrollWidth - paper.clientWidth) / 2);
+  const center = (paper.scrollWidth - paper.clientWidth) / 2;
+  const labelLeft = $('mark').offsetLeft - $('mark').firstElementChild.offsetWidth;
+  paper.scrollLeft = $('mark').hidden ? center : Math.min(center, labelLeft);
 }
 function showPage(n) {
   const serial = attachment || (desk.batch && desk.audit.products[0].files.description);
@@ -380,7 +382,7 @@ function showVersion() {
   $('version').labels[0].hidden = !multiple;
   const change = version.differences?.length ? '표시값 차이 · '+version.differences.join(', ')+' / ' : '';
   text('difference', !multiple ? '공시 상품번호 '+version.id :
-    change+'같은 이름의 상품 '+audit.products.length+'건입니다. 번호를 바꾸면 아래 표와 원문만 바뀝니다. 상담 문구는 점검 대상 기준입니다.');
+    change+'같은 상품명으로 등록된 공시 '+audit.products.length+'건입니다. 번호를 바꾸면 아래 표와 원문만 바뀝니다. 상담 문구는 점검 대상 기준입니다.');
   text('dates', '홈페이지 제·개정 '+(f.webRevision || '미확인')+' · 설명서 작성 '+(f.edition || '미확인'));
   text('effective', '특약 제·개정 '+(f.revision || '미확인')+' · 시행 '+(f.effective || '미확인')+' · 기존 가입자 '+(f.existing || '미확인'));
   text('auditWarnings', [...audit.errors,...version.warnings].join('\n'));

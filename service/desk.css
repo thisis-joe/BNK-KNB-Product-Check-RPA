@@ -171,7 +171,7 @@ details p,details h4{font-size:var(--small)}
 #sheet{position:relative}
 #image{display:block;width:100%}
 #mark{position:absolute;left:7%;right:7%;height:2.5%;transform:translateY(-50%);background:#ffda404a;border-block:1px solid #e69700;pointer-events:none}
-#mark span{position:absolute;right:100%;top:50%;transform:translateY(-50%);writing-mode:vertical-rl;text-orientation:upright;background:#933d00;color:white;font:800 10px/1.55 system-ui;padding:4px 0;border-radius:4px 0 0 4px}
+#mark span{position:absolute;right:100%;top:50%;transform:translateY(-50%);writing-mode:vertical-rl;text-orientation:upright;white-space:nowrap;background:#933d00;color:white;font:800 10px/1.55 system-ui;padding:4px 0;border-radius:4px 0 0 4px}
 @media(min-width:1051px){
   #list:not(:has(button + button + button + button + button)){grid-template-columns:80px repeat(4,minmax(0,1fr))}
   #list:not(:has(button + button + button + button + button)) h3{grid-column:1;align-self:center}
