@@ -2,6 +2,7 @@
 import csv
 import json
 import os
+import re
 import shutil
 import sqlite3
 import subprocess
@@ -18,7 +19,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 if not __package__:
     sys.path.insert(0, str(ROOT))
-from service import handoff
+from service import handoff, batch
 
 PORT = int(os.getenv("DISCLOSURE_PORT", "8765"))
 HISTORY = ROOT / ".local/history" / ("runs.sqlite3" if PORT == 8765 else f"{PORT}/runs.sqlite3")
@@ -188,6 +189,31 @@ def deliver(inspection):
     return code
 
 
+def deposit_status(number):
+    index = batch.status()
+    entry = index['rows'].get(number, {})
+    active = index.get('active') or {}
+    busy = bool(active and not active.get('interrupted'))
+    selected = not active.get('selected') or active.get('selected') == number
+    running = busy and selected
+    row_failed = entry.get('state') == 'failed'
+    latest = index['history'][0] if index['history'] else {}
+    failed = row_failed or (latest.get('state')=='실패' and latest.get('selected') in ('',number))
+    if number == batch.PRIMARY and (status['running'] or status['failed'] or status['delivery']=='sending'
+                                    or status['completed'] >= entry.get('completed','')):
+        return dict({k:v for k,v in status.items() if k!='log'}, busy=busy)
+    progress = active.get('progress',{})
+    stage = progress.get('step','작업 준비')+' '+progress.get('detail','')
+    if 'done' in progress:
+        stage += f"{progress['done']} / {progress['total']}"
+    run = entry.get('run')
+    ready = run and (entry.get('lastSuccess') or entry.get('shots'))
+    return dict(batch=True,running=running,busy=busy,message=stage if running else '점검 완료',
+                inspection=run+'-'+number if ready else '',delivery='idle',failed=failed,
+                historyWarning='',completed=entry.get('lastSuccess') or entry.get('completed',''),
+                error=' · '.join(entry.get('errors',[]) or latest.get('errors',[])) if failed else '')
+
+
 class Handler(BaseHTTPRequestHandler):
     def reply(self, code, body=b"", mime="application/json"):
         self.send_response(code)
@@ -207,7 +233,37 @@ class Handler(BaseHTTPRequestHandler):
         if self.path == "/":
             return self.reply(200, (ROOT / "service/index.html").read_bytes(), "text/html; charset=utf-8")
         if self.path == "/api/products":
-            return self.reply(200, (ROOT / "data/products.json").read_bytes())
+            return self.reply(200, json.dumps(batch.products()).encode())
+        if self.path == '/api/operations':
+            return self.reply(200,json.dumps(batch.status()).encode())
+        match = re.fullmatch(r'/api/deposits/(\d{10})(/desk)?',self.path)
+        if match:
+            number = match[1]
+            if not match[2]:
+                with lock:
+                    state = deposit_status(number)
+                return self.reply(200,json.dumps(state).encode())
+            entry = batch.read(batch.STORE/'index.json',{}).get('rows',{}).get(number)
+            if entry and entry.get('run'):
+                body = batch.desk(batch.STORE/entry['run'],number)
+                if body:
+                    return self.reply(200,json.dumps(body).encode())
+            return self.reply(404)
+        match = re.fullmatch(r'/evidence/([a-f0-9]{32})/(\d{10}-(?:top|info|rates|links|history|full)\.png|\d{1,30}-\d{1,2}\.jpg)',self.path)
+        if match:
+            file = batch.STORE/match[1]/match[2]
+            if file.is_file():
+                return self.reply(200,file.read_bytes(),'image/png' if file.suffix=='.png' else 'image/jpeg')
+            return self.reply(404)
+        if self.path=='/api/deposit-log':
+            data = batch.status()
+            current = data['active'] or next(iter(data['history']),None)
+            lines = []
+            if current:
+                file = batch.STORE/current['id']/'run.log'
+                if file.is_file():
+                    lines = file.read_text(errors='replace').splitlines()[-300:]
+            return self.reply(200,json.dumps(lines).encode())
         if self.path in ("/desk.css", "/desk.js"):
             mime = "text/css" if self.path.endswith(".css") else "text/javascript"
             return self.reply(200, (ROOT / "service" / self.path[1:]).read_bytes(), mime + "; charset=utf-8")
@@ -218,7 +274,7 @@ class Handler(BaseHTTPRequestHandler):
                 return self.reply(503, b'[]')
         with lock:
             if self.path == "/api/status":
-                body, mime = json.dumps({k: v for k, v in status.items() if k != "log"}).encode(), "application/json"
+                body, mime = json.dumps(dict(deposit_status(batch.PRIMARY), deposits=True)).encode(), "application/json"
             elif self.path == "/api/log":
                 body, mime = json.dumps(status["log"]).encode(), "application/json"
             elif self.path == "/api/desk" and desk:
@@ -236,13 +292,24 @@ class Handler(BaseHTTPRequestHandler):
         return self.reply(404) if body is None else self.reply(200, body, mime)
 
     def do_POST(self):
-        if (self.path not in ("/api/run", "/api/send") or self.headers.get("Host") != HOST or
+        if (self.path not in ("/api/run", "/api/send", "/api/deposits") or self.headers.get("Host") != HOST or
                 self.headers.get("Origin") != "http://" + HOST or self.headers.get("X-Run") != "1"):
             return self.reply(403)
         if self.path == "/api/send":
             return self.reply(deliver(self.headers.get("X-Inspection")), b'{}')
+        if self.path == '/api/deposits':
+            number = self.headers.get('X-Product','')
+            if number not in {p['id'] for p in batch.products() if p['group']=='예금'}:
+                return self.reply(400)
+            with lock:
+                current = batch.status().get('active')
+                if status['running'] or (current and not current.get('interrupted')):
+                    return self.reply(409)
+                threading.Thread(target=batch.execute,args=('수동',number),daemon=True).start()
+            return self.reply(202,b'{}')
         with lock:
-            if status["running"] or status["delivery"] == "sending":
+            current = batch.status().get('active')
+            if status["running"] or status["delivery"] == "sending" or (current and not current.get('interrupted')):
                 return self.reply(409)
             status.update(running=True, log=[], message="점검 시작")
             threading.Thread(target=inspect, daemon=True).start()

@@ -78,7 +78,8 @@ const assert = require('node:assert/strict');
     await checkImage('#snapshot',audit.images[original.shots.info]);
     await page.fill('#find','포춘적금');
     await page.press('#find','Enter');
-    assert(!await capture.isVisible());
+    await page.waitForSelector('#snapshot[src*="0000212114-"]');
+    assert(!await page.isVisible('#notify'));
 
     const table = desk.items.find(item => item.name === '약정금리 · 표');
     const summary = desk.items.find(item => item.name === '기본금리 · 상단');

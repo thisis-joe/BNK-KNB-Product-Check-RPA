@@ -28,6 +28,7 @@ async function verify(browser) {
     const expected = products.filter(p => (!category || category === p.group) && compact(p.name).includes(query));
     assert.equal(await input.getAttribute('aria-expanded'), 'true');
     assert.equal(await options.count(), count);
+    assert.equal(await options.locator('.tag').count(), 0);
     assert.deepEqual(await options.evaluateAll(rows => rows.map(row => row.dataset.id)), expected.map(p => p.id));
     assert.equal(await visible('#emptySearch'), count === 0);
     if (query && count) {
@@ -78,8 +79,11 @@ async function verify(browser) {
   await input.press('Enter');
   assert.equal(await page.textContent('#productName'), 'The든든예금(시즌2)');
   assert(!await visible('#productPopup'));
-  await page.waitForResponse('**/api/status');
-  for (const id of ['desk','intro','phrase','evidence','notify','mail','draft','send']) {
+  await page.waitForSelector('#desk:not([hidden])');
+  assert.equal(await page.textContent('#desk h1'),'The든든예금(시즌2)');
+  assert((await page.getAttribute('#snapshot','src')).includes('0000210872-'));
+  assert.notEqual(await page.textContent('#phrase'),phrase);
+  for (const id of ['intro','notify','mail','draft','send']) {
     assert(!await visible('#' + id), id);
   }
   assert.equal(await input.inputValue(), '예금');
@@ -96,7 +100,9 @@ async function verify(browser) {
   assert.equal(await input.getAttribute('aria-activedescendant'), await options.last().getAttribute('id'));
   await input.press('Tab');
   assert(!await visible('#productPopup'));
-  await page.click('#back');
+  await page.click('#returnHome');
+  await page.waitForSelector('#notify:visible');
+  await page.click('#matched');
   assert.equal(await page.getAttribute('#matched','aria-pressed'), 'true');
   assert.equal(await page.textContent('#phrase'), phrase);
   assert((await visible('#webRows') || await visible('#snapshot')) && await visible('#paper'));
@@ -113,7 +119,8 @@ async function verify(browser) {
     await group.selectOption(category);
     await checkResults(products.filter(p => p.group === category).length);
     await options.last().click();
-    assert(await visible('#other'));
+    if(category==='예금') await page.waitForSelector('#desk:visible');
+    else assert(await visible('#other'));
     assert.equal(await page.textContent('#category'), category);
   }
   await group.selectOption('');
@@ -124,10 +131,11 @@ async function verify(browser) {
     assert(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth &&
       document.querySelector('#product').scrollWidth <= document.querySelector('#product').clientWidth));
     await options.first().tap();
-    assert(await visible('#desk'));
+    await page.waitForSelector('#desk:visible');
     await input.tap();
     await options.nth(1).tap();
-    assert(await visible('#other'));
+    await page.waitForSelector('#desk:visible');
+    assert.equal(await page.textContent('#desk h1'),'The든든예금(시즌2)');
     await page.tap('#clearSearch');
     await checkResults(1483);
     await page.tap('header');
