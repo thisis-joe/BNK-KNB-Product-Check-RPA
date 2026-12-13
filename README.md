@@ -74,3 +74,5 @@ Apple Intelligence를 켜고 로컬 모델이 준비되면 다음 명령으로 8
 ```sh
 dotnet run --project tests/Verify.csproj -- --require-generation
 ```
+
+빌드 후 `python3 tests/exceptions.py`를 실행하면 임시 폴더에서 웹 서비스와 같은 `--run` 경로를 검사한다. curl을 모의해 시간 초과 3회, HTTP 404, 상품 링크 변경, PDF 손상, OCR 실패, HTTP 503 복구 후 가입기간 불일치를 검증한다.
