@@ -42,3 +42,14 @@ Apple Intelligence를 활성화하고 모델이 준비된 환경에서는 아래
 ```sh
 dotnet run --project tests/Verify.csproj -- --require-generation
 ```
+
+## 점검 결과 미리보기
+
+워크플로 실행 후 프로젝트 루트에서 다음 명령으로 현재 결과를 브라우저에서 확인한다.
+
+```sh
+swift preview/build.swift
+open preview.html
+```
+
+항목을 선택하면 본문과 OCR 발췌, 처리 상태, 원본 페이지를 비교할 수 있다. 노란 띠는 PDF에서 찾은 검색어 위치를 가리킨다. HTML은 실행 당시의 원본 페이지 이미지를 포함하며 자동 갱신되지 않는다. 결과 변경 시 다시 생성한다.

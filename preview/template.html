@@ -1,0 +1,51 @@
+<!doctype html><html lang="ko"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>다시 ON 정기예금 · 설명서 점검</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f2f5f8;color:#16273c;font:14px -apple-system,BlinkMacSystemFont,"Apple SD Gothic Neo",sans-serif;letter-spacing:-.025em}button,a{font:inherit;cursor:pointer;color:inherit;text-decoration:none}button{border:0;background:none;padding:0}button:hover,a:hover{color:#1469c6}header,.bar,.line,nav,.row,.controls{display:flex;align-items:center;gap:12px}header{background:#12283e;color:white;height:58px;padding:0 4%;font-weight:650}header small{font-weight:400;color:#c0ccdb;border-left:1px solid #526274;padding-left:15px}header a{margin-left:auto;font-size:13px}header a:hover{color:#99dcff}main{max-width:1420px;margin:auto;padding:24px 4%}h1{font-size:26px;margin:0 0 5px;letter-spacing:-.045em}p{margin:0;color:#586c82;line-height:1.55}.bar{justify-content:space-between;margin-bottom:20px}.counts{display:flex;gap:28px;align-items:center}.counts b{margin-left:8px;font-size:23px;vertical-align:middle;font-variant-numeric:tabular-nums}.ok{color:#087562}.warn{color:#a95108}.grid{display:grid;grid-template-columns:minmax(310px,32%) 1fr;gap:18px;height:calc(100vh - 185px);min-height:620px}section{background:white;border:1px solid #dbe3eb;border-radius:14px;overflow:hidden;display:flex;flex-direction:column}.line{padding:17px 20px;justify-content:space-between}strong{font-size:17px}.muted,small{font-size:12px;color:#64778c}nav{margin:0 16px 13px;background:#f0f3f7;border-radius:9px;padding:4px;gap:2px}nav button{flex:1;color:#536476;font-size:13px;padding:7px 0;border-radius:6px}nav .active{background:white;color:#124983;font-weight:650;box-shadow:0 1px 3px #18283920}.row{width:100%;text-align:left;border-top:1px solid #ecf0f4;padding:0 18px;height:clamp(44px,5.6vh,64px);font-weight:550}.row:hover{background:#f6f9ff}.row.active{box-shadow:inset 4px 0 #236cca;background:#eaf3ff;color:#114d9a}.row small{font-variant-numeric:tabular-nums}.tag{font-size:12px;border-radius:6px;padding:5px 8px;white-space:nowrap;font-weight:600}.row .tag{margin-left:auto}.tag.warn{background:#fff0db}.tag.ok{background:#e3f6ef}footer{margin-top:auto;padding:14px 18px;font-size:12px;color:#586c82;line-height:1.55}article{padding:19px 22px}.evidence{display:grid;grid-template-columns:1fr 1fr;gap:20px;margin:16px 0 12px}.evidence div+div{border-left:1px solid #e1e6ed;padding-left:20px}.evidence b{font-size:13px;color:#456384}blockquote{margin:6px 0 0;line-height:1.55;max-height:88px;overflow:auto;overflow-wrap:anywhere}.note{font-size:13px;color:#53657b}.controls{padding:10px 18px;border-block:1px solid #dde4eb;background:#fafbfd;font-size:13px}.controls button{border-radius:6px;border:1px solid #dbe3eb;background:white;width:28px;height:27px;font-size:17px}.controls button:disabled{color:#c4cdd7}.controls span:first-child{margin-right:auto;font-weight:600}.paper{background:#e4eaf0;overflow:auto;flex:1;padding:14px;min-height:0}.sheet{position:relative;margin:auto;box-shadow:0 2px 9px #13253b25}img{display:block;width:100%}#mark{position:absolute;left:6%;right:6%;height:2.3%;transform:translateY(-50%);background:#ffda404a;border-left:4px solid #f1ad04;pointer-events:none}#list{overflow:auto}#title{font-size:20px}.logo{width:28px;height:28px;border-radius:8px;background:#3078d9;display:grid;place-items:center;font-size:19px}
+@media(max-width:850px){.bar{align-items:start;flex-direction:column}.grid{display:flex;flex-direction:column;height:auto}.counts{gap:16px}.counts b{font-size:18px}#list{max-height:200px}section+section{height:800px}.evidence{grid-template-columns:1fr}.evidence div+div{border:0;padding:0}header small{display:none}.controls{gap:7px}h1{font-size:22px}}
+</style>
+<header><span class="logo">✓</span>DisclosureCheck <small>금융상품 설명서 점검</small><a href="data/product.pdf" target="_blank">원본 PDF 열기 ↗</a></header>
+<main><div class="bar"><div><h1>경남은행 다시 ON 정기예금</h1><p>상품설명서 · 2026.08.06 · 심의번호 2026-A-1553</p></div><div class="counts"><span>전체<b id="total"></b></span><span class="ok">양쪽 확인<b id="checked"></b></span><span class="warn">담당자 검토<b id="pending"></b></span></div></div>
+<div class="grid"><section><div class="line"><strong>점검 항목</strong><small>PDF 본문 × OCR</small></div><nav><button>전체</button><button>검토 필요</button><button>양쪽 확인</button></nav><div id="list"></div><footer>실습용 체크리스트를 적용한 결과입니다.<br>문구 검색만으로 법적 적합성을 판단할 수 없습니다.</footer></section>
+<section><article><div class="bar" style="margin:0"><strong id="title"></strong><span id="state"></span></div>
+<div class="evidence"><div><b id="native"></b><blockquote id="excerpt"></blockquote></div><div><b id="scan"></b><blockquote id="recognized"></blockquote></div></div>
+<p class="note" id="note"></p></article>
+<div class="controls"><span>설명서 원본</span><button id="prev" aria-label="이전 쪽">‹</button><span id="page"></span><button id="next" aria-label="다음 쪽">›</button><button id="minus" aria-label="축소">−</button><span id="scale"></span><button id="plus" aria-label="확대">+</button></div>
+<div class="paper" id="paper"><div class="sheet" id="sheet"><img id="img" alt="상품설명서 페이지"><div id="mark"></div></div></div></section></div></main>
+<script>
+const {items,pages}=/*DATA*/;
+const $=id=>document.getElementById(id), ok=x=>x.state==='양쪽 확인', tabs=[...document.querySelectorAll('nav button')];
+let selected=items.find(x=>!ok(x))||items[0], filter=0, page=1, zoom=100;
+$('total').textContent=items.length;$('checked').textContent=items.filter(ok).length;$('pending').textContent=items.filter(x=>!ok(x)).length;
+function position(){
+ const y=page===(selected.pdf||selected.ocr)?selected.y:-1;
+ $('mark').hidden=y<0;$('mark').style.top=y*100+'%';
+ $('paper').scrollTop=Math.max(0,y*$('img').height-$('paper').clientHeight*.45);
+}
+function show(n){
+ page=n;$('page').textContent=n+' / '+pages.length;$('prev').disabled=n<=1;$('next').disabled=n>=pages.length;
+ $('scale').textContent=zoom+'%';$('sheet').style.width=zoom+'%';$('img').onload=position;
+ $('img').src='data:image/jpeg;base64,'+pages[n-1];position()
+}
+function draw(){
+ const choices=items.filter(x=>!filter||ok(x)===(filter===2));
+ if(!choices.includes(selected))selected=choices[0]||selected;
+ tabs.forEach((t,i)=>{t.className=i===filter?'active':'';t.setAttribute('aria-pressed',i===filter)});
+ $('list').replaceChildren();
+ for(const x of choices){
+ const b=document.createElement('button');b.className='row'+(x===selected?' active':'');
+ b.innerHTML='<small></small><span></span><span></span>';
+ b.children[0].textContent=String(items.indexOf(x)+1).padStart(2,'0');b.children[1].textContent=x.name;
+ b.children[2].className='tag '+(ok(x)?'ok':'warn');b.children[2].textContent=x.state;
+ b.onclick=()=>{selected=x;draw()};$('list').append(b)
+ }
+ const x=selected;$('title').textContent=x.name;$('state').textContent=x.state;$('state').className='tag '+(ok(x)?'ok':'warn');
+ $('native').textContent='PDF 본문'+(x.pdf?' · '+x.pdf+'쪽':'');$('scan').textContent='이미지 OCR'+(x.ocr?' · '+x.ocr+'쪽':'');
+ [$('excerpt'),$('recognized')].forEach((el,i)=>{el.textContent=x.excerpt[i].replace(/[\uE000-\uF8FF]/g,'').trim()||'검색 조건을 모두 충족하는 구간을 찾지 못했습니다.';el.scrollTop=0});
+ $('note').textContent='검토 의견  ·  '+x.note;show(x.pdf||x.ocr||1)
+}
+tabs.forEach((t,i)=>t.onclick=()=>{filter=i;draw()});
+$('next').onclick=()=>show(page+1);$('prev').onclick=()=>show(page-1);
+$('plus').onclick=()=>{zoom=Math.min(200,zoom+25);show(page)};$('minus').onclick=()=>{zoom=Math.max(50,zoom-25);show(page)};
+draw()
+</script></html>
