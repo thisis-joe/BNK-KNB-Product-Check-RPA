@@ -2,6 +2,8 @@
 'use strict';
 const {chromium} = require('playwright');
 const assert = require('node:assert/strict');
+const {createHash} = require('node:crypto');
+const {readFile} = require('node:fs/promises');
 
 (async () => {
   const browser = await chromium.launch({channel:'chrome'});
@@ -41,12 +43,25 @@ const assert = require('node:assert/strict');
       const section = name === '기본금리' ? 'top' : 'rates';
       await checkImage('#snapshot',audit.images[original.shots[section]]);
     }
-    assert.equal(await page.locator('#evidence a[target="_blank"]').count(),0);
+    assert.equal(await page.locator('#section option[value=links]').count(),0);
+    async function checkDownload(selector, meta, title) {
+      const link = page.locator(selector);
+      assert.equal(await link.textContent(), title+' 다운로드');
+      const [download] = await Promise.all([page.waitForEvent('download'), link.click()]);
+      const hash = createHash('sha256').update(await readFile(await download.path())).digest('hex');
+      assert.equal(hash,meta.sha256);
+      assert(download.suggestedFilename().includes(title));
+      await download.delete();
+    }
+    await checkDownload('#download',audit.documents[original.files.description],'상품설명서');
     assert.equal(await page.locator('#auditRows .flag').count(),3);
     for (const row of [original, alternate]) {
       await page.selectOption('#version',row.id);
+      assert.equal(await page.getAttribute('#homeLink','href'),row.url);
+      assert.equal(await page.getAttribute('#snapshotLink','href'),row.url);
       assert.deepEqual(Object.keys(row.shots).sort(),['full','history','info','links','rates','top']);
       for (const [key,file] of Object.entries(row.shots)) {
+        if (key === 'links') continue;
         await page.selectOption('#section',key);
         await checkImage('#snapshot',audit.images[file]);
       }
@@ -59,23 +74,55 @@ const assert = require('node:assert/strict');
     await page.selectOption('#documentType','terms');
     const terms = audit.documents[alternate.files.terms];
     assert.equal(terms.pages.length,3);
+    await checkDownload('#download',terms,'특약');
+    assert.equal(await page.textContent('#page'),'2 / 3');
+    assert.equal(await page.textContent('#mark'),'PDF');
+    assert(await page.isEnabled('#locate'));
+    await page.click('#prev');
     for (const [index,file] of terms.pages.entries()) {
       if(index) await page.click('#next');
       await checkImage('#image',audit.images[file]);
-      assert(!await page.isVisible('#mark'));
+      assert.equal(await page.isVisible('#mark'),index===1);
     }
+    await page.click('#locate');
+    assert.equal(await page.textContent('#page'),'2 / 3');
+    assert(await page.isVisible('#mark'));
+    assert.match(await page.getAttribute('#mark','title'),/기본이율/);
     await page.click('#plus');
     assert.equal(await page.textContent('#scale'),'125%');
+    const checkLabel = async () => {
+      const label = await page.locator('#mark span').boundingBox();
+      const paper = await page.locator('#paper').boundingBox();
+      assert(label.height > label.width && label.x >= paper.x - 1, 'vertical PDF label in view');
+    };
+    await checkLabel();
     await page.selectOption('#documentType','description');
     await checkImage('#image','data:image/jpeg;base64,'+desk.pages[0]);
     assert(await page.isVisible('#mark'));
     await page.setViewportSize({width:320,height:750});
     assert(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+    await checkLabel();
+    async function checkClause(item, word, number) {
+      await select(item);
+      await page.selectOption('#documentType','terms');
+      assert(await page.isEnabled('#locate'),item);
+      await page.click('#locate');
+      assert.equal(await page.textContent('#page'),number+' / 3');
+      assert.equal(await page.getAttribute('#mark','title'),'PDF 본문에서 찾은 위치 · '+word);
+      assert(await page.isVisible('#mark'));
+    }
+    await checkClause('기본금리','기본이율',2);
+    await checkClause('최고금리','이율에더하여',2);
+    assert.match(await page.textContent('#anchorNote'),/최고금리 수치 미확인/);
+    await checkClause('우대금리','거래감사특별금리',2);
     await select('중도해지 산식');
     assert(!await capture.isVisible());
     await page.click('#matched');
     await select('가입기간');
     await checkImage('#snapshot',audit.images[original.shots.info]);
+    await checkClause('가입기간','가입기간',1);
+    await checkClause('최소 가입금액','최저가입금액',2);
+    await checkClause('최대 가입금액','최고한도',2);
     await page.fill('#find','포춘적금');
     await page.press('#find','Enter');
     await page.waitForSelector('#snapshot[src*="0000212114-"]');
@@ -106,6 +153,9 @@ const assert = require('node:assert/strict');
     assert.equal(await reason(), summary.why);
     await page.goto(new URL('/result',base).href);
     await page.selectOption('#rates select:first-child',alternate.id);
+    assert.equal(await page.locator('#rates a').first().getAttribute('href'),alternate.url);
+    assert(!(await page.locator('#rates').innerText()).includes('첨부 목록'));
+    await checkDownload('#rates a[download^=특약]',terms,'특약');
     await page.locator('#rates select').last().selectOption(terms.pages[1]);
     await checkImage('#rates img',audit.images[terms.pages[1]]);
     assert.deepEqual(errors,[]);
