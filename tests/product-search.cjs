@@ -99,7 +99,7 @@ async function verify(browser) {
   await page.click('#back');
   assert.equal(await page.getAttribute('#matched','aria-pressed'), 'true');
   assert.equal(await page.textContent('#phrase'), phrase);
-  assert(await visible('#webRows') && await visible('#paper'));
+  assert((await visible('#webRows') || await visible('#snapshot')) && await visible('#paper'));
   assert.equal(await page.locator('.switch button').count(), 3);
   assert.equal(await page.locator('#all').count(), 0);
   await page.click('#context');

@@ -175,9 +175,11 @@ function alertUser(value) {
   text('alert', value);
   $('alert').hidden = productId !== enabledProduct || !value;
 }
-let page = 1, zoom = 100;
+let page = 1, zoom = 100, webZoom = 100;
+let version = null, attachment = null;
+
 function position() {
-  const y = page === selected.page ? selected.y : -1;
+  const y = !attachment && page === selected.page ? selected.y : -1;
   $('mark').hidden = !(y >= 0 && y <= 1);
   $('mark').style.top = y * 100 + '%';
   const paper = $('paper');
@@ -185,7 +187,7 @@ function position() {
   paper.scrollLeft = Math.max(0, (paper.scrollWidth - paper.clientWidth) / 2);
 }
 function showPage(n) {
-  const pages = desk.pages || [];
+  const pages = attachment ? desk.audit.documents[attachment].pages : desk.pages || [];
   page = n;
   const available = !!pages[n-1];
   $('unavailable').hidden = available;
@@ -195,14 +197,17 @@ function showPage(n) {
   $('next').disabled = n >= pages.length;
   $('minus').disabled = zoom <= 100;
   $('plus').disabled = zoom >= 250;
-  $('locate').disabled = !selected.page || !(selected.y >= 0);
+  $('locate').disabled = !!attachment || !selected.page || !(selected.y >= 0);
   text('page', n + ' / ' + pages.length);
   text('scale', zoom + '%');
   $('sheet').style.width = zoom + '%';
-  $('image').alt = desk.product + ' 상품설명서 ' + n + '쪽';
-  if ($('image').dataset.page !== desk.id + '-' + n) {
-    $('image').dataset.page = desk.id + '-' + n;
-    $('image').src = 'data:image/jpeg;base64,' + pages[n-1];
+  const title = $('documentType').value === 'terms' ? '특약' : '상품설명서';
+  $('paper').setAttribute('aria-label', title + ' 원문');
+  $('image').alt = desk.product + ' ' + title + ' ' + n + '쪽';
+  const key = [desk.id, attachment, n].join('-');
+  if ($('image').dataset.page !== key) {
+    $('image').dataset.page = key;
+    $('image').src = attachment ? desk.audit.images[pages[n-1]] : 'data:image/jpeg;base64,' + pages[n-1];
   }
   position();
 }
@@ -239,34 +244,90 @@ function rateReason(item) {
     `설명서 1쪽의 기본이율(${pdf})과 금리표의 약정금리는 수치가 ${match}. 금리표 조회일은 가입일과 다를 수 있어 이 자료만으로 고객의 가입일 고시금리를 확정할 수 없습니다.`;
 }
 
-function addSourceLink(rows, name) {
-  let url;
-  try { url = new URL(desk.source); } catch { return; }
-  if (url.origin !== 'https://m.knbank.co.kr' || url.pathname !== '/ib20/mnu/MBWSFM020101000' ||
-      url.searchParams.get('fnc_prd_no') !== enabledProduct) return;
-  const link = document.createElement('a');
-  link.id = 'officialSource';
-  link.href = url.href;
-  link.target = '_blank';
-  link.rel = 'noopener noreferrer';
-  link.textContent = '경남은행 상품 원문 열기 ↗';
-  const path = document.createElement('p');
-  const section = ['가입기간','최소 가입금액','최대 가입금액'].includes(name)
-    ? '상품안내' : '상품 상단 및 금리안내 → 적용이율';
-  path.append(link, document.createElement('br'), section);
-  rows.append(path);
+function zoomCapture(amount) {
+  webZoom = amount;
+  $('smaller').disabled = amount <= 100;
+  $('larger').disabled = amount >= 250;
+  $('snapshot').style.width = amount+'%';
+  text('magnification', amount+'%');
 }
+function showCapture() {
+  const section = $('section');
+  const src = desk.audit.images[version.shots[section.value]];
+  $('noCapture').hidden = !!src;
+  $('webPaper').hidden = !src;
+  $('snapshot').alt = version.id + ' ' + section.selectedOptions[0].text + ' 캡처';
+  if (src) $('snapshot').src = src;
+  zoomCapture(100);
+  $('webPaper').scrollTo(0,0);
+}
+$('section').onchange = showCapture;
+$('smaller').onclick = () => zoomCapture(webZoom-25);
+$('larger').onclick = () => zoomCapture(webZoom+25);
+$('snapshot').onerror = () => { $('noCapture').hidden = false; $('webPaper').hidden = true; };
+
+function showDocument() {
+  const type = $('documentType').value;
+  const serial = version.files[type];
+  // Only the inspected PDF has validated page coordinates.
+  attachment = serial === desk.audit.products[0].files.description ? null : serial;
+  const terms = type === 'terms';
+  const stamp = terms ? version.fields.revision : version.fields.edition;
+  text('edition', (terms ? '개정 ' : '작성 ') + (stamp || '미확인') + ' · ' + serial);
+  zoom = 100;
+  showPage(attachment ? 1 : selected.page || 1);
+}
+$('documentType').onchange = showDocument;
+function showVersion() {
+  const audit = desk.audit;
+  version = audit.products[$('version').selectedIndex];
+  const f = version.fields;
+  const differences = version.differences;
+  text('difference', differences ? (differences.length ? '점검 대상과 다른 표시값 · '+differences.join(', ') :
+    '비교용 공시 · 상담 문구는 점검 대상 기준') : '동일 상품명 공시 '+audit.products.length+'건 · 상담 문구는 점검 대상 기준');
+  text('dates', '홈페이지 개정 '+(f.webRevision || '미확인')+' · 설명서 작성 '+(f.edition || '미확인'));
+  text('effective', '특약 개정 '+(f.revision || '미확인')+' · 시행 '+(f.effective || '미확인')+' · 기존 가입자 '+(f.existing || '미확인'));
+  text('auditWarnings', [...audit.errors,...version.warnings].join('\n'));
+  text('rateTerm', f.months ? f.months+'개월' : '기간 미확인');
+  const rows = $('auditRows');
+  rows.replaceChildren();
+  for (const check of version.checks) {
+    const row = rows.insertRow();
+    if (check.status !== '수치 동일') row.className = 'flag';
+    const rider = check.label === '거래감사 우대' ? check.terms : '—';
+    for (const value of [check.label, check.web, check.pdf, rider, check.status])
+      row.insertCell().textContent = value || '미확인';
+  }
+  text('source', '홈페이지 캡처 · 금리표 조회 '+(f.lookup || '미확인'));
+  text('note', '상품번호 '+version.id+' · 기본이율 기준 '+(f.basis || '미확인')+' · 개인별 적용금리는 확정할 수 없습니다.');
+  showCapture();
+  showDocument();
+}
+$('version').onchange = showVersion;
 
 function showSources(item, condition) {
-  $('webRows').hidden = !condition;
+  const captured = condition && !!desk.audit?.products?.length;
+  $('audit').hidden = $('captures').hidden = $('documentType').hidden = !captured;
+  $('documentType').value = 'description';
+  version = attachment = null;
+  $('webRows').hidden = !condition || captured;
   $('extracts').hidden = condition;
+  if (captured) {
+    $('version').replaceChildren(...desk.audit.products.map((row,i) =>
+      new Option((i ? '비교용 · ' : '점검 대상 · ')+row.id,row.id)));
+    $('section').value = item.name.includes('가입') ? 'info' : /약정|우대/.test(item.name) ? 'rates' : 'top';
+    showVersion();
+    return;
+  }
   text('source', condition ? '홈페이지 발췌 · ' + desk.date + ' 조회' : '본문과 이미지 인식 결과');
   text('edition', '상품설명서 · ' + desk.edition + ' 작성');
   text('note', item.note);
   if (condition) {
     const rows = $('webRows');
     rows.replaceChildren();
-    addSourceLink(rows, item.name);
+    const hint = document.createElement('p');
+    hint.textContent = '이 점검에는 원문 캡처가 없어 저장된 발췌를 표시합니다.';
+    rows.append(hint);
     const groups = [
       ['상품 상단', ['기본금리 · 상단', '최고금리']],
       ['금리표 · 적용이율', ['약정금리 · 표','우대금리']],

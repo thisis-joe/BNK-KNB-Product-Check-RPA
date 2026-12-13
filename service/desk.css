@@ -124,7 +124,33 @@ details p,details h4{font-size:var(--small)}
 .sourceRow{display:flex;align-items:center;justify-content:space-between;gap:8px;margin:0 10px;padding:7px 10px;border-bottom:1px solid var(--line);font-size:14px}
 .sourceRow b{font-variant-numeric:tabular-nums}
 .sourceRow[aria-current=true]{background:#fff4c5;box-shadow:inset 4px 0 #ecad11}
-#officialSource{display:inline-block;padding:8px 0 4px;font-size:14px;font-weight:650;text-decoration:underline}
+#audit{margin-bottom:14px;border:1px solid var(--line);border-radius:12px;overflow:hidden}
+.auditHead{padding:9px 14px;background:var(--bg);flex-wrap:wrap;font-size:14px}
+.auditHead label{font-weight:700}
+#difference{color:var(--sub);font-size:13px}
+#evidence select{font:inherit;font-weight:600;min-height:34px;max-width:100%;border-radius:7px;border:1px solid var(--border);padding:4px 8px;color:var(--ink);background:white}
+.auditData{display:grid;grid-template-columns:1fr 1fr;align-items:center}
+.auditData>div{padding:12px 16px;line-height:1.8}
+#auditWarnings{color:var(--amber);white-space:pre-line;font-weight:600;margin-top:4px}
+#audit table{font-size:13px;text-align:right}
+#audit th,#audit td{padding:5px 10px;white-space:normal;text-align:right}
+#audit th{color:var(--sub);background:white}
+#audit tr:last-child td{border-bottom:none}
+#audit :is(th,td):first-child{text-align:left}
+#audit tr.flag td:last-child{color:var(--deep);font-weight:700}
+.documentHead{padding:6px 14px;min-height:49px;background:var(--bg);border-bottom:1px solid var(--line);flex-wrap:wrap;font-size:14px}
+.documentHead #edition{border:0;padding:0}
+#webPaper{max-height:435px;overflow:auto;overscroll-behavior:contain}
+#snapshot{width:100%;display:block}
+#captures .tools{border-bottom:1px solid var(--line)}
+@media(max-width:900px){.auditData{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:610px){
+  #audit th,#audit td{font-size:12px;padding:6px 3px}
+  #audit table{table-layout:fixed}
+  .auditHead,.auditData>div{padding:9px}
+  #audit th:first-child{width:22%}
+  #evidence select{min-height:40px}
+}
 #note{margin-top:15px}
 .tools{justify-content:center;padding:5px;flex-wrap:wrap;gap:7px;font-size:13px}
 .tools button{min-width:34px;min-height:34px;padding:2px 7px}
