@@ -18,6 +18,98 @@ function alertUser(value) {
   text('alert', value);
   $('alert').hidden = !value;
 }
+let page = 1, zoom = 100;
+function position() {
+  const y = page === selected.page ? selected.y : -1;
+  $('mark').hidden = !(y >= 0 && y <= 1);
+  $('mark').style.top = y * 100 + '%';
+  const paper = $('paper');
+  paper.scrollTop = $('mark').hidden ? 0 : y * $('image').height - paper.clientHeight * .42;
+  paper.scrollLeft = Math.max(0, (paper.scrollWidth - paper.clientWidth) / 2);
+}
+function showPage(n) {
+  const pages = desk.pages || [];
+  page = n;
+  const available = !!pages[n-1];
+  $('unavailable').hidden = available;
+  $('paper').hidden = $('prev').parentElement.hidden = !available;
+  if (!available) return;
+  $('prev').disabled = n <= 1;
+  $('next').disabled = n >= pages.length;
+  $('minus').disabled = zoom <= 100;
+  $('plus').disabled = zoom >= 250;
+  $('locate').disabled = !selected.page || !(selected.y >= 0);
+  text('page', n + ' / ' + pages.length);
+  text('scale', zoom + '%');
+  $('sheet').style.width = zoom + '%';
+  $('image').alt = desk.product + ' 상품설명서 ' + n + '쪽';
+  if ($('image').dataset.page !== desk.id + '-' + n) {
+    $('image').dataset.page = desk.id + '-' + n;
+    $('image').src = 'data:image/jpeg;base64,' + pages[n-1];
+  }
+  position();
+}
+$('image').onload = position;
+$('image').onerror = () => { $('unavailable').hidden = false; $('paper').hidden = true; };
+$('evidence').ontoggle = () => { if (desk && $('evidence').open) position(); };
+new ResizeObserver(() => { if (selected) position(); }).observe($('paper'));
+$('prev').onclick = () => showPage(page-1);
+$('next').onclick = () => showPage(page+1);
+$('minus').onclick = () => { zoom -= 25; showPage(page); };
+$('plus').onclick = () => { zoom += 25; showPage(page); };
+$('locate').onclick = () => showPage(selected.page);
+
+const format = value => /^[0-9]+원$/.test(value) ? Number(value.slice(0,-1)).toLocaleString('ko-KR') + '원' : value;
+function showSources(item, condition) {
+  $('webRows').hidden = !condition;
+  $('extracts').hidden = condition;
+  text('source', condition ? '홈페이지 저장본 · ' + desk.date + ' 조회' : '본문과 이미지 인식 결과');
+  text('edition', '상품설명서 · ' + desk.edition + ' 작성');
+  text('note', item.note);
+  if (condition) {
+    const rows = $('webRows');
+    rows.replaceChildren();
+    const groups = [
+      ['상품 상단', ['기본금리 · 상단', '최고금리']],
+      ['금리표 · 적용이율', ['약정금리 · 표','우대금리']],
+      ['가입 조건', ['가입기간','최소 가입금액','최대 가입금액']]
+    ];
+    if (groups[2][1].includes(item.name)) groups.unshift(groups.pop());
+    for (const [group, names] of groups) {
+      const heading = document.createElement('h4');
+      heading.textContent = group;
+      rows.append(heading);
+      for (const name of names) {
+        const entry = desk.items.find(x => x.group === item.group && x.name === name);
+        if (!entry) continue;
+        const row = document.createElement('div'), value = document.createElement('b');
+        row.className = 'sourceRow';
+        row.setAttribute('aria-current', String(entry === item));
+        const [extract] = entry.excerpts;
+        const term = extract.match(/(\d+개월)/)?.[1];
+        let title = name.split(' · ')[0];
+        if (term && extract.includes('세전')) title += ' · 세전, ' + term;
+        if (extract.includes('만기지급식')) title += ' · 만기지급식' + (term ? ', ' + term : '');
+        if (extract.includes('거래감사')) title += ' · 거래 감사 특별금리';
+        value.textContent = format(entry.values[0]);
+        row.append(title, value);
+        rows.append(row);
+        if (extract.includes('중도해지시우대이율은제공되지않습니다')) {
+          const hint = document.createElement('p');
+          hint.textContent = '중도해지 시 우대이율은 제공되지 않습니다.';
+          rows.append(hint);
+        }
+      }
+    }
+  } else {
+    for (const [index, id] of ['excerpt', 'recognized'].entries()) {
+      text(id, item.excerpts[index].replace(/[\uE000-\uF8FF]/g, '').trim() || '검색 조건을 충족하는 문구를 찾지 못했습니다.');
+    }
+  }
+  zoom = 100;
+  showPage(item.page || 1);
+}
+
 function select(item, move = false) {
   selected = item;
   const condition = item.group === '거래 조건';
@@ -30,23 +122,20 @@ function select(item, move = false) {
   $('tag').classList.toggle('review', item.pending);
   text('first', left);
   text('second', right);
-  const displayValue = v => /^[0-9]+원$/.test(v) ? Number(v.slice(0,-1)).toLocaleString('ko-KR') + '원' : v;
-  text('web', displayValue(item.values[0]));
-  text('pdf', displayValue(item.values[1]));
+  text('web', format(item.values[0]));
+  text('pdf', format(item.values[1]));
+  const rates = item.values.every(v => /^\d+(?:\.\d+)?%$/.test(v));
+  $('exchange').toggleAttribute('hidden', rates);
+  $('delta').hidden = !rates;
+  if (rates) {
+    const gap = Math.abs(parseFloat(item.values[0]) - parseFloat(item.values[1]));
+    text('delta', gap ? gap.toFixed(2) + '%p' : '수치 동일');
+  }
   text('reason', item.pending ? '확인이 필요한 이유' : '점검 결과');
   text('why', item.why);
   text('phrase', item.script);
   text('feedback', '');
-  $('evidence').open = false;
-  text('note', item.note);
-  text('native', left);
-  text('scan', right);
-  for (const [index, id] of ['excerpt', 'recognized'].entries()) {
-    text(id, item.excerpts[index].replace(/[\uE000-\uF8FF]/g, '').trim() || '검색 조건을 충족하는 문구를 찾지 못했습니다.');
-  }
-  $('preview').href = '/result#item-' + (desk.items.indexOf(item) + 1);
-  $('original').href = '/data/product.pdf' + (item.page ? '#page=' + item.page : '');
-  text('original', '설명서 ' + (item.page ? item.page + '쪽' : '원본') + ' · ' + desk.edition + ' 작성 ↗');
+  showSources(item, condition);
   if (move) {
     if (matchMedia('(max-width:820px)').matches) {
       $('item').focus({preventScroll:true});
@@ -54,10 +143,9 @@ function select(item, move = false) {
     }
   }
 }
-function filter(only) {
-  active('pending', only);
-  active('all', !only);
-  const items = only ? reviews() : desk.items;
+function filter(mode) {
+  const items = desk.items.filter(x => mode === 'all' || x.pending === (mode === 'pending'));
+  for (const id of ['pending', 'matched', 'all']) active(id, mode === id);
   $('list').replaceChildren();
   let group;
   for (const item of items) {
@@ -76,11 +164,10 @@ function filter(only) {
     $('list').append(row);
   }
   select(items.includes(selected) ? selected : items[0]);
-  const current = $('list').querySelector('[aria-current=true]');
-  $('list').scrollTop = current.offsetTop - $('list').offsetTop - $('list').clientHeight / 2;
+  const list = $('list'), current = list.querySelector('[aria-current=true]');
+  list.scrollTop = current.offsetTop - list.offsetTop - list.clientHeight / 2;
 }
-$('pending').onclick = () => filter(true);
-$('all').onclick = () => filter(false);
+for (const id of ['pending', 'matched', 'all']) $(id).onclick = () => filter(id);
 $('copy').onclick = async () => {
   const item = selected;
   try {
@@ -217,12 +304,13 @@ function display(s) {
     return;
   }
   if (prev?.inspection !== s.inspection) {
-    $('source').href = desk.source;
-    text('source', '홈페이지 금리표 · ' + desk.date + ' 조회 ↗');
-    $('pending').querySelector('b').textContent = reviews().length;
+    const count = reviews().length;
+    $('pending').querySelector('b').textContent = count;
+    $('matched').querySelector('b').textContent = desk.items.length - count;
+    $('matched').disabled = count === desk.items.length;
     $('all').querySelector('b').textContent = desk.items.length;
-    $('pending').disabled = !reviews().length;
-    filter(!!reviews().length);
+    $('pending').disabled = !count;
+    filter(count ? 'pending' : 'all');
   }
   text('stamp', (s.failed || s.running ? '직전 완료 ' : '') + s.completed);
   text('state', s.running ? stage : s.failed ? '이전 결과' : '점검 완료');

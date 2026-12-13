@@ -85,7 +85,7 @@ def inspect():
             commands = [
                 ("실행 환경 준비", ["dotnet", "build", str(ROOT / "tests/Verify.csproj"), "--verbosity", "quiet"]),
                 ("공식 자료 수집 · UiPath 실행", ["dotnet", str(ROOT / "tests/bin/Debug/net8.0/Verify.dll"), "--run"]),
-                ("보고서 구성", ["/usr/bin/swift", "preview/build.swift"]),
+                ("보고서 구성", ["/usr/bin/swift", "preview/build.swift", "--desk"]),
             ]
             for label, command in commands:
                 with lock:
@@ -117,6 +117,12 @@ def inspect():
             label = "상담 안내 구성"
             completed = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
             summary, documents = handoff.prepare(work, result, completed, env)
+            viewer = json.loads((work / "viewer.json").read_bytes())
+            if [x["name"] for x in viewer["positions"]] != [x["name"] for x in summary["items"]]:
+                raise ValueError("점검 항목과 설명서 근거가 일치하지 않습니다.")
+            summary["pages"] = viewer["pages"]
+            for item, position in zip(summary["items"], viewer["positions"]):
+                item["y"] = position["y"]
             if summary["mail"].get("error"):
                 with lock:
                     status["log"].append(summary["mail"]["error"])

@@ -52,3 +52,10 @@ let json = try JSONSerialization.data(withJSONObject: ["items":items, "checks":c
 let data = String(decoding: json, as: UTF8.self).replacingOccurrences(of: "<", with: "\\u003c")
 try read("preview/template.html").replacingOccurrences(of: "/*DATA*/", with: data)
     .write(toFile: "preview.html", atomically: true, encoding: .utf8)
+
+// Share the same PDF rendering and anchor positions with the local consultation view.
+if CommandLine.arguments.contains("--desk") {
+    let positions = (checks + items).map { ["name": $0["name"]!, "y": $0["y"]!] }
+    try JSONSerialization.data(withJSONObject: ["pages": pages, "positions": positions])
+        .write(to: URL(fileURLWithPath: "viewer.json"), options: .atomic)
+}

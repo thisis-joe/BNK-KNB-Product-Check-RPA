@@ -156,6 +156,13 @@ class Exceptions(unittest.TestCase):
 
             desk = json.loads(get("/api/desk")[1])
             self.assertEqual(len(desk["items"]), 17)
+            self.assertEqual(len(desk["pages"]), 4)
+            self.assertTrue(all(page.startswith("/9j/") for page in desk["pages"]))
+            basic = next(row for row in desk["items"] if row["name"] == "기본금리 · 상단")
+            self.assertTrue(.71 < basic["y"] < .78)
+            previous_html = server["files"]["/result"]
+            self.assertNotIn(b'id="source" target="_blank"', previous_html)
+            self.assertIn("금리표 · 적용이율".encode(), previous_html)
             self.assertEqual(sum(item["pending"] for item in desk["items"]), 6)
             self.assertIn("3.45%", desk["mail"]["body"])
             self.assertIn("중도해지 산식", desk["mail"]["body"])
