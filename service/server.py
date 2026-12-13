@@ -1,29 +1,66 @@
 """Local-only runner. Publish a complete result set after the workflow succeeds."""
+import csv
 import json
 import os
 import shutil
+import sqlite3
 import subprocess
 import tempfile
 import threading
+from contextlib import closing
 from datetime import datetime
+from time import monotonic
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
+HISTORY = ROOT / ".local/history/runs.sqlite3"
 HOST = "127.0.0.1:8765"
 lock = threading.Lock()
-status = dict(running=False, message="점검을 시작하세요", version=0, log=[], completed="")
+status = dict(running=False, message="점검을 시작하세요", version=0, log=[], completed="", historyWarning="")
 files = {}
 outputs = {
     "/result": ("preview.html", "text/html; charset=utf-8"),
     "/data/product.pdf": ("data/product.pdf", "application/pdf"),
     "/comparison.csv": ("comparison.csv", "text/csv"),
     "/report.csv": ("report.csv", "text/csv"),
+    "/recheck.csv": ("recheck.csv", "text/csv"),
     "/review.md": ("review.md", "text/plain; charset=utf-8"),
 }
 
 
+def history(record=None):
+    if record is None and not HISTORY.exists():
+        return []
+    HISTORY.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+    with closing(sqlite3.connect(HISTORY)) as db:
+        db.row_factory = sqlite3.Row
+        with db:
+            db.execute("""CREATE TABLE IF NOT EXISTS runs (
+                id INTEGER PRIMARY KEY, started TEXT, duration_ms INTEGER, success INTEGER,
+                conditions INTEGER, notices INTEGER, rechecks INTEGER, error TEXT)""")
+            if record is not None:
+                db.execute("""INSERT INTO runs
+                    (started, duration_ms, success, conditions, notices, rechecks, error)
+                    VALUES (:started, :duration_ms, :success, :conditions, :notices, :rechecks, :error)""", record)
+                return
+            return [dict(row) for row in db.execute("SELECT * FROM runs ORDER BY id DESC LIMIT 20")]
+
+
+def count_rows(path):
+    with path.open(encoding="utf-8-sig", newline="") as source:
+        rows = csv.reader(source, strict=True)
+        next(rows)
+        return sum(1 for row in rows if row)
+
+
 def inspect():
+    start = monotonic()
+    record = dict(started=datetime.now().astimezone().isoformat(timespec="seconds"),
+                  success=False, conditions=None, notices=None, rechecks=None, error="")
+    label = "작업 폴더 준비"
+    warning = ""
+    failure = ""
     env = os.environ.copy()
     env.pop("DISCLOSURE_FIXTURE", None)
     env["PATH"] = str(Path.home() / ".dotnet") + ":" + env["PATH"]
@@ -48,21 +85,45 @@ def inspect():
                                       stderr=subprocess.STDOUT, text=True, errors="replace") as process:
                     for line in process.stdout:
                         if line.strip():
+                            if line.startswith(("업무 예외 ·", "시스템 예외 ·")):
+                                failure = line.split(" · ")[0]
+                                for reason in ("PDF SHA-256 불일치", "상품 또는 설명서 링크 변경",
+                                               "수집 실패", "OCR 실행 실패", "OCR 실행 시간 초과", "설정 오류"):
+                                    if reason in line:
+                                        failure += " · " + reason
+                                        break
                             with lock:
                                 status["log"].append(line.strip())
                                 if line.strip().endswith("pdf: OK"):
                                     status["message"] = "원본 검증 완료 · OCR 및 조건 비교 중"
                     if process.wait():
-                        raise RuntimeError(label + " 실패")
+                        failure = f"{failure or label} (종료 코드 {process.returncode})"
+                        raise RuntimeError(failure)
+                if command[-1] == "--run":
+                    record.update(conditions=count_rows(work / "comparison.csv"),
+                                  notices=count_rows(work / "report.csv"),
+                                  rechecks=count_rows(work / "recheck.csv"))
+            label = "결과 파일 확인"
             result = {key: (work / path).read_bytes() for key, (path, _) in outputs.items()}
-            with lock:
-                files.update(result)
-                status.update(version=status["version"] + 1, running=False, message="점검 완료",
-                              completed=datetime.now().strftime("%Y-%m-%d %H:%M:%S"))
+        record["success"] = True
     except Exception as error:
+        # Keep raw process output and local paths out of persistent history.
+        record["error"] = failure or f"{label} 실패 ({type(error).__name__})"
         with lock:
             status["log"].append(str(error))
-            status.update(running=False, message="점검 실패 · 실행 로그 확인")
+    record["duration_ms"] = round((monotonic() - start) * 1000)
+    try:
+        history(record)
+    except (OSError, sqlite3.Error):
+        warning = "실행 이력 저장 실패"
+    with lock:
+        status.update(running=False, historyWarning=warning)
+        if record["success"]:
+            files.update(result)
+            status.update(version=status["version"] + 1, message="점검 완료",
+                          completed=datetime.now().strftime("%Y-%m-%d %H:%M:%S"))
+        else:
+            status.update(message="점검 실패 · 실행 로그 확인")
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -81,6 +142,11 @@ class Handler(BaseHTTPRequestHandler):
             return self.reply(403)
         if self.path == "/":
             return self.reply(200, (ROOT / "service/index.html").read_bytes(), "text/html; charset=utf-8")
+        if self.path == "/api/history":
+            try:
+                return self.reply(200, json.dumps(history()).encode())
+            except (OSError, sqlite3.Error):
+                return self.reply(503, b'[]')
         with lock:
             if self.path == "/api/status":
                 body, mime = json.dumps(status).encode(), "application/json"

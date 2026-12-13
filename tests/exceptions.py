@@ -131,9 +131,19 @@ class Exceptions(unittest.TestCase):
                     self.assertEqual((work / "data" / name).read_bytes(), b"previous")
 
     def test_service_workspace(self):
-        # Exercise the real worker without binding the HTTP port.
+        # Exercise the real worker and GET handlers without binding the HTTP port.
         server = runpy.run_path(str(ROOT / "service/server.py"))
         with tempfile.TemporaryDirectory() as folder:
+            database = Path(folder) / "history/runs.sqlite3"
+            server["inspect"].__globals__["HISTORY"] = database
+            def get(path):
+                handler = object.__new__(server["Handler"])
+                handler.headers = {"Host": server["HOST"]}
+                handler.path = path
+                handler.reply = lambda code, body=b"", mime=None: (code, body)
+                return handler.do_GET()
+            self.assertEqual(get("/api/history"), (200, b"[]"))
+            self.assertEqual(get("/recheck.csv")[0], 404)
             curl = Path(folder) / "curl"
             curl.write_text(CURL)
             curl.chmod(0o755)
@@ -143,6 +153,38 @@ class Exceptions(unittest.TestCase):
             self.assertEqual(server["status"]["version"], 1, server["status"]["log"])
             self.assertEqual(server["files"].keys(), server["outputs"].keys())
             self.assertIn("다시 ON".encode(), server["files"]["/result"])
+
+            previous = server["files"].copy()
+            for path in ("/review.md", "/recheck.csv"):
+                self.assertEqual(get(path), (200, previous[path]))
+            self.assertIn("재검토 목록".encode(), previous["/review.md"])
+            self.assertEqual(len(previous["/recheck.csv"].splitlines()), 7)
+            with patch.dict(os.environ, PATH=folder + os.pathsep + os.environ["PATH"],
+                            SCENARIO="hash", FIXTURES=str(ROOT / "data")):
+                server["inspect"]()
+            self.assertEqual(server["files"], previous)
+            self.assertEqual(server["status"]["version"], 1)
+            self.assertFalse(server["status"]["running"])
+            failed, passed = json.loads(get("/api/history")[1])
+            self.assertFalse(failed["success"])
+            self.assertIn("PDF SHA-256 불일치", failed["error"])
+            self.assertIsNone(failed["rechecks"])
+            self.assertTrue(passed["success"])
+            self.assertEqual([passed[k] for k in ("conditions", "notices", "rechecks")], [7, 10, 6])
+            self.assertGreater(passed["duration_ms"], 0)
+            self.assertTrue(passed["started"])
+            self.assertNotIn(folder, str(failed))
+            fresh = runpy.run_path(str(ROOT / "service/server.py"))
+            fresh["history"].__globals__["HISTORY"] = database
+            self.assertEqual(fresh["history"](), [failed, passed])
+            self.assertFalse(fresh["files"])
+            self.assertEqual(database.parent.stat().st_mode & 0o077, 0)
+            server["inspect"].__globals__["HISTORY"] = curl / "invalid"
+            with patch("shutil.copytree", side_effect=OSError("private path")):
+                server["inspect"]()
+            self.assertFalse(server["status"]["running"])
+            self.assertIn("저장 실패", server["status"]["historyWarning"])
+            self.assertEqual(server["files"], previous)
 
     def test_settings(self):
         for scenario, attempts, message in [

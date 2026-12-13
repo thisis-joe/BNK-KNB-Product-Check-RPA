@@ -8,10 +8,20 @@ button{font:inherit;border:0;border-radius:8px;background:#175fc6;color:white;fo
 button:disabled{background:#61758b;cursor:wait}a,summary{color:#145ba9;text-decoration:none;cursor:pointer}nav{margin-left:auto}
 small{color:#596e85}iframe{flex:1;border:none;width:100%}pre{margin:0;background:#12283e;color:#eff7ff;max-height:32vh;overflow:auto;padding:18px 4%;white-space:pre-wrap}
 main{margin:auto;text-align:center;padding:24px}p{color:#526782} [hidden]{display:none}
+#history{overflow:auto;max-height:30vh;padding:8px 4%;background:white}
+table{width:100%;border-collapse:collapse;text-align:left;font-variant-numeric:tabular-nums}
+th,td{padding:8px;border-bottom:1px solid #dbe3eb;white-space:nowrap}
+th{color:#526782;background:#f2f5f8;position:sticky;top:0}
+td:last-child{white-space:normal;min-width:12em}
+#warning,.failed{color:#a63521}
 </style>
 <header><button id="run" disabled>점검 실행</button><strong id="state" role="status">서버 연결 중</strong>
-<small id="stamp"></small><nav id="links" hidden><a href="/comparison.csv" download>조건 비교 CSV</a><a href="/report.csv" download>안내 점검 CSV</a><a href="/review.md" target="_blank">통합 보고서 ↗</a></nav>
-<details id="details"><summary>실행 로그</summary></details></header>
+<small id="stamp"></small><nav id="links" hidden><a href="/comparison.csv" download>조건 비교 CSV</a><a href="/report.csv" download>안내 점검 CSV</a><a href="/recheck.csv" download>재검토 CSV</a><a href="/review.md" download>통합 보고서 MD</a></nav>
+<details id="details"><summary>실행 로그</summary></details>
+<details id="runs"><summary>실행 이력</summary></details><small role="alert" id="warning"></small></header>
+<section hidden id="history" aria-label="최근 실행 이력">
+<table><thead><tr><th>시작 시각</th><th>결과</th><th>소요</th><th>거래 조건</th><th>필수 안내</th><th>재검토</th><th>오류</th></tr></thead>
+<tbody id="records"></tbody></table><p id="hint"></p></section>
 <pre hidden id="log"></pre>
 <main id="intro"><h1>경남은행 다시 ON 정기예금</h1><p>공식 상품정보와 설명서를 수집해 거래 조건과 필수 안내를 점검합니다.</p><p id="latest"></p></main>
 <iframe hidden title="최근 완료한 점검 결과" id="result"></iframe>
@@ -19,6 +29,26 @@ main{margin:auto;text-align:center;padding:24px}p{color:#526782} [hidden]{displa
 const el=id=>document.getElementById(id);
 let version=0, timer;
 el('details').ontoggle=()=>el('log').hidden=!el('details').open;
+async function loadHistory(){
+ try{
+  const response=await fetch('/api/history');
+  if(!response.ok)throw Error();
+  const rows=await response.json();
+  el('records').replaceChildren(...rows.map(r=>{
+   const tr=document.createElement('tr');
+   if(!r.success)tr.className='failed';
+   const counts=[r.conditions,r.notices,r.rechecks].map(n=>n===null?'—':n+'건');
+   for(const value of [new Date(r.started).toLocaleString('ko-KR'),r.success?'성공':'실패',
+      (r.duration_ms/1000).toFixed(1)+'초',...counts,r.error||'—'])tr.insertCell().textContent=value;
+   return tr;
+  }));
+  el('hint').textContent=rows.length?'최근 20회까지 표시합니다. — 표시는 집계 전이거나 오류가 없는 경우입니다.':'아직 실행 이력이 없습니다.';
+ }catch{el('hint').textContent='이력을 불러올 수 없습니다.'}
+}
+el('runs').ontoggle=()=>{
+ el('history').hidden=!el('runs').open;
+ if(el('runs').open)loadHistory();
+};
 async function poll(){
  clearTimeout(timer);
  try{
@@ -26,6 +56,8 @@ async function poll(){
   el('run').disabled=s.running;
   el('run').textContent=s.running?'실행 중…':s.version?'다시 점검':'점검 실행';
   el('state').textContent=s.message;
+  el('warning').textContent=s.historyWarning||'';
+  if(el('runs').open&&!s.running)loadHistory();
   el('log').textContent=s.log.join('\n');
   el('latest').textContent=s.log.at(-1)||'';
   if(s.message.includes('실패'))el('details').open=true;
