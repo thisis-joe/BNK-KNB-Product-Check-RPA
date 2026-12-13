@@ -1,7 +1,7 @@
 {
-  "name": "DisclosureCheck",
+  "name": "BNK_KNB_Product_Check_RPA",
   "projectId": "8f81bf6c-eade-4fe7-8b95-4b9d3ee92dbf",
-  "description": "정기예금 상품설명서 필수 안내 항목 점검",
+  "description": "BNK경남은행 금융상품 점검 자동화 RPA · 정기예금 상품설명서와 홈페이지 대조",
   "main": "Main.xaml",
   "dependencies": {},
   "schemaVersion": "4.0",

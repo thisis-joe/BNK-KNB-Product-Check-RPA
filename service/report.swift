@@ -55,7 +55,7 @@ func begin() {
     NSColor.white.setFill()
     paper.fill()
     y = 36
-    write(line("DisclosureCheck     /     상품 점검 보고서                                          \(report.completed)", 11, blue, bold: true))
+    write(line("BNK경남은행 금융상품 점검 자동화 RPA   /   상품 점검 보고서          \(report.completed)", 11, blue, bold: true))
     write(line(report.product, 19, ink, bold: true))
     write(line("금리표 조회일 \(report.date)    ·    설명서 작성일 \(report.edition)    ·    전체 \(report.items.count)건 중 확인 요청 \(count)건", 10, muted))
     let link = CGRect(x: 42, y: paper.height - y - 15, width: 100, height: 15)

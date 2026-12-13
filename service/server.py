@@ -74,7 +74,7 @@ def inspect():
     env.pop("DISCLOSURE_FIXTURE", None)
     env["PATH"] = str(Path.home() / ".dotnet") + ":" + env["PATH"]
     try:
-        with tempfile.TemporaryDirectory(prefix="disclosure-") as folder:
+        with tempfile.TemporaryDirectory(prefix="bnk-knb-product-check-rpa-") as folder:
             work = Path(folder)
             shutil.copytree(ROOT / "workflows", work / "workflows")
             for name in ("Main.xaml", "OCR.swift", "RAG.swift",
@@ -177,7 +177,7 @@ class Handler(BaseHTTPRequestHandler):
         self.send_response(code)
         self.send_header("Content-Type", mime)
         if mime == "message/rfc822":
-            self.send_header("Content-Disposition", 'attachment; filename="DisclosureCheck.eml"')
+            self.send_header("Content-Disposition", 'attachment; filename="BNK-KNB-Product-Check-RPA.eml"')
         self.send_header("Content-Length", str(len(body)))
         self.send_header("Cache-Control", "no-store")
         self.send_header("X-Frame-Options", "SAMEORIGIN")
