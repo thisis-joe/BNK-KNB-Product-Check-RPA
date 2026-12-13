@@ -20,6 +20,23 @@ void Check(int index, string web, string pdf, string state)
         throw new Exception($"비교 실패 {row["name"]} {row["web"]} / {row["pdf"]} {row["state"]}");
 }
 var expected = File.ReadAllLines("tests/expected.csv");
+var expectedConditions = File.ReadAllText("tests/expected-conditions.csv");
+void CheckOutputFormat()
+{
+    var rows = Comparisons();
+    var csv = File.ReadAllBytes("comparison.csv");
+    if (!csv.AsSpan().StartsWith(System.Text.Encoding.UTF8.GetPreamble()) ||
+        File.ReadAllText("comparison.csv") != expectedConditions.Replace("2026-12-13", rows[0]["date"]))
+        throw new Exception("거래 조건 CSV 형식 또는 원문 변경");
+    using var parser = new Microsoft.VisualBasic.FileIO.TextFieldParser("comparison.csv");
+    parser.SetDelimiters(",");
+    parser.ReadFields();
+    string[] keys = { "name", "web", "pdf", "state", "reason", "left", "right", "date", "edition" };
+    foreach (var row in rows)
+        if (row.Count != keys.Length || !keys.Select(key => row[key]).SequenceEqual(parser.ReadFields()!))
+            throw new Exception("거래 조건 JSON과 CSV 불일치");
+    if (!parser.EndOfData) throw new Exception("거래 조건 CSV 초과 행");
+}
 var temp = Directory.CreateTempSubdirectory("creditflow-");
 try
 {
@@ -33,6 +50,7 @@ try
         if (!File.ReadAllLines("report.csv").SequenceEqual(expected))
             throw new Exception("기준 결과와 다릅니다. PDF 버전 및 OCR을 확인하세요.");
         var review = File.ReadAllText("review.md");
+        CheckOutputFormat();
         Check(0,"12개월","12개월","일치");
         Check(1,"1000000원","1000000원","일치");
         Check(2,"5000000000원","5000000000원","일치");
@@ -64,6 +82,25 @@ try
     if (Comparisons().Skip(3).Any(r => r["state"] != "미확인"))
         throw new Exception("기간이 다른 금리 대조");
     Console.WriteLine("PASS 기간·상한 불일치, 원 단위 환산, 금리 조건 미확인");
+    File.WriteAllText("data/home.html", home.Replace("1백만원", "100만원")
+        .Replace("최대&nbsp;50억원", "최대&nbsp;9223372036854775807억원")
+        .Replace("금리조회일자", "조회일 미제공")
+        .Replace("(세전, 12개월)", "(세전, 6개월)"));
+    WorkflowInvoker.Invoke(workflow);
+    Check(0,"12개월","12개월","일치");
+    Check(1,"1000000원","1000000원","일치");
+    Check(2,"—","5000000000원","미확인");
+    Check(3,"2.00%","2.3%","미확인");
+    Check(4,"—","2.3%","미확인");
+    Check(5,"3.45%","3.60%","미확인");
+    Check(6,"1.45%","1.30%","표시값 차이");
+    var changed = Comparisons();
+    if (changed[3]["reason"] != "가입기간 또는 금리 적용기간 확인 필요" ||
+        changed[4]["reason"] != "값 또는 조건 추출 실패" || changed[4]["left"] == "" ||
+        changed.Any(row => row["date"] != ""))
+        throw new Exception("기간과 조회일 누락 사유 또는 발췌 오류");
+    Console.WriteLine("PASS 만원 환산, 환산 범위 초과, 적용기간 불일치, 조회일 누락");
+
     File.WriteAllText("data/home.html", home.Replace(">3.45</span>", ">조회불가</span>"));
     File.Move("data/product.pdf", "original.pdf");
     var start = new System.Diagnostics.ProcessStartInfo("/usr/bin/swift");
