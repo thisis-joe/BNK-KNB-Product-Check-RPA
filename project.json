@@ -1,7 +1,7 @@
 {
-  "name": "CreditFlow",
+  "name": "DisclosureCheck",
   "projectId": "8f81bf6c-eade-4fe7-8b95-4b9d3ee92dbf",
-  "description": "기업여신 신청대장과 서류 접수대장 대조",
+  "description": "정기예금 상품설명서 필수 안내 항목 점검",
   "main": "Main.xaml",
   "dependencies": {},
   "schemaVersion": "4.0",

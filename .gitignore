@@ -8,3 +8,5 @@ bin/
 obj/
 ocr.csv
 review.md
+data/*.pdf
+evidence.json
