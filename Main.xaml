@@ -49,6 +49,11 @@
         <local:InvokeModule DisplayName="필수 안내 및 기준 대조" Module="Review" Evidence="[evidence]" Reviews="[reviews]"/>
         <local:InvokeModule DisplayName="초안 생성" Module="Generate" Settings="[settings]" Reviews="[reviews]"/>
         <local:InvokeModule DisplayName="최종 검토 보고서와 재검토 목록 저장" Module="Report" Settings="[settings]" Reviews="[reviews]"/>
+        <If DisplayName="공식 자료 점검 시 공시와 특약 대조" Condition='[Environment.GetEnvironmentVariable("DISCLOSURE_FIXTURE") &lt;&gt; "1"]'>
+          <If.Then>
+            <local:InvokeModule DisplayName="동일 상품명 공시 및 특약 대조" Module="RateEvidence"/>
+          </If.Then>
+        </If>
         <WriteLine DisplayName="완료 로그" Text="[&quot;comparison.csv, report.csv, recheck.csv 및 review.md 저장 완료 &quot; &amp; reviews.Rows.Count.ToString() &amp; &quot;건&quot;]"/>
       </Sequence>
     </TryCatch.Try>

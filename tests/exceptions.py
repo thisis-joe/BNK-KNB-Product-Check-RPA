@@ -43,6 +43,12 @@ echo 200
 """
 
 
+def mock_browser(work):
+    executable = work / "node"
+    shutil.copy(ROOT / "tests/mock_capture.py", executable)
+    executable.chmod(0o755)
+
+
 class Exceptions(unittest.TestCase):
     def run_case(self, scenario, attempts, message):
         with tempfile.TemporaryDirectory() as folder:
@@ -82,6 +88,7 @@ class Exceptions(unittest.TestCase):
                 pdf.unlink()
                 pdf.mkdir()
             if scenario == "recover":
+                shutil.copytree(ROOT / "automation", work / "automation", ignore=shutil.ignore_patterns("node_modules"))
                 html = work / "home.html"
                 html.write_bytes(html.read_bytes().replace(">12개월</p>".encode(),
                                                           ">6개월</p>".encode()))
@@ -90,6 +97,7 @@ class Exceptions(unittest.TestCase):
             curl = work / "curl"
             curl.write_text(CURL)
             curl.chmod(0o755)
+            mock_browser(Path(folder))
             env = dict(os.environ, PATH=folder + os.pathsep + os.environ["PATH"],
                        FIXTURES=folder, SCENARIO=scenario, DISCLOSURE_FIXTURE="0")
             result = subprocess.run([DOTNET, DLL, "--run"], cwd=work, env=env,
@@ -147,6 +155,7 @@ class Exceptions(unittest.TestCase):
             curl = Path(folder) / "curl"
             curl.write_text(CURL)
             curl.chmod(0o755)
+            mock_browser(Path(folder))
             with patch.dict(os.environ, PATH=folder + os.pathsep + os.environ["PATH"],
                             SCENARIO="service", FIXTURES=str(ROOT / "data")):
                 server["inspect"]()

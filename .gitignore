@@ -19,3 +19,7 @@ data/pages.json
 recheck.csv
 
 __pycache__/
+
+automation/node_modules/
+data/rate-runs/
+rate-audit.json
