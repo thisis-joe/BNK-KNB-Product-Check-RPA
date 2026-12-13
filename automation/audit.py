@@ -151,6 +151,8 @@ def summary(run):
 if __name__ == "__main__":
     directory = Path(sys.argv[1])
     report = audit(directory)
+    from web_marks import bind_marks
+    bind_marks(directory, report["products"])
     result = summary(report)
     (directory/"audit.json").write_text(json.dumps(report,ensure_ascii=False,indent=2))
     with open("review.md","a",encoding="utf-8") as out:

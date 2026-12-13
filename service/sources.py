@@ -6,6 +6,8 @@ from pathlib import Path
 import re
 import subprocess
 
+from automation.web_marks import bind_marks
+
 TITLES = {'description': '상품설명서', 'terms': '특약'}
 
 
@@ -36,6 +38,8 @@ def locations(folder, serial, kind, digest):
 
 
 def bind(folder, audit, scope):
+    # Batch and older runs may predate screenshot coordinates.
+    bind_marks(folder, audit['products'])
     for serial, doc in audit['documents'].items():
         points = locations(folder, serial, doc['type'], doc['sha256'])
         if points is not None:
