@@ -20,9 +20,10 @@ let items = try read("report.csv").split(separator: "\n").dropFirst().map { row 
     let f = row.components(separatedBy: ",")
     let name = f[0], native = Int(f[1])!, scan = Int(f[2])!
     let pageNo = native == 0 ? scan : native
-    let note = review.first { $0.hasPrefix(name + " · ") }!.split(separator: "\n").last!
+    let lines = review.first { $0.hasPrefix(name + " · ") }!.split(separator: "\n")
+    let note = lines.first(where: { $0.hasPrefix("실습 기준") })! + " / " + lines.last!
     var y = -1.0
-    if let page = document.page(at: pageNo-1) {
+    if pageNo > 0, let page = document.page(at: pageNo-1) {
         let box = page.bounds(for: .mediaBox)
         let words = terms[name]!
         let anchor = words.first == "우대이율" ? "제공조건" : words[0]
@@ -33,7 +34,21 @@ let items = try read("report.csv").split(separator: "\n").dropFirst().map { row 
     return ["name":name, "pdf":native, "ocr":scan, "state":f[3], "note":String(note),
             "excerpt":evidence[name]!, "y":y]
 }
-let json = try JSONSerialization.data(withJSONObject: ["items":items, "pages":pages], options: [.withoutEscapingSlashes])
+let comparison = try JSONDecoder().decode([[String:String]].self,from:Data(contentsOf:URL(fileURLWithPath:"comparison.json")))
+let anchors = ["가입기간","가입금액","가입금액","기본이율","기본이율","최고이율","제공조건"]
+let page = document.page(at:0)!
+let box = page.bounds(for:.mediaBox)
+let checks = zip(comparison, anchors).map { row, anchor -> [String:Any] in
+    var y = -1.0
+    if let hit = document.findString(anchor,withOptions:[]).first(where: { $0.pages.first == page }) {
+        y = (box.maxY - hit.bounds(for:page).midY) / box.height
+    }
+    return ["name":row["name"]!, "state":row["state"]!, "pdf":1, "y":y,
+            "web":row["web"]!, "value":row["pdf"]!, "note":row["reason"]!,
+            "excerpt":[row["left"]!,row["right"]!]]
+}
+let source = try read("data/sources.txt").components(separatedBy:"\n")[0]
+let json = try JSONSerialization.data(withJSONObject: ["items":items, "checks":checks, "pages":pages, "source":source, "date":comparison[0]["date"]!, "edition":comparison[0]["edition"]!], options: [.withoutEscapingSlashes])
 let data = String(decoding: json, as: UTF8.self).replacingOccurrences(of: "<", with: "\\u003c")
 try read("preview/template.html").replacingOccurrences(of: "/*DATA*/", with: data)
     .write(toFile: "preview.html", atomically: true, encoding: .utf8)
