@@ -163,7 +163,10 @@ class Exceptions(unittest.TestCase):
             previous_html = server["files"]["/result"]
             self.assertNotIn(b'id="source" target="_blank"', previous_html)
             self.assertIn("금리표 · 적용이율".encode(), previous_html)
-            self.assertEqual(sum(item["pending"] for item in desk["items"]), 6)
+            self.assertEqual(sum(item["pending"] for item in desk["items"]), 7)
+            self.assertEqual(sum(i["state"] == "일치" for i in desk["items"]), 5)
+            self.assertEqual(sum(i["state"] == "양쪽 확인" for i in desk["items"]), 5)
+            self.assertIn("기본이율 (내용 재검토)", desk["mail"]["body"])
             self.assertIn("3.45%", desk["mail"]["body"])
             self.assertIn("중도해지 산식", desk["mail"]["body"])
             self.assertTrue(get("/report/" + desk["id"])[1].startswith(b"%PDF"))
@@ -174,7 +177,7 @@ class Exceptions(unittest.TestCase):
             for path in ("/review.md", "/recheck.csv"):
                 self.assertEqual(get(path), (200, previous[path]))
             self.assertIn("재검토 목록".encode(), previous["/review.md"])
-            self.assertEqual(len(previous["/recheck.csv"].splitlines()), 7)
+            self.assertEqual(len(previous["/recheck.csv"].splitlines()), 8)
             with patch.dict(os.environ, PATH=folder + os.pathsep + os.environ["PATH"],
                             SCENARIO="hash", FIXTURES=str(ROOT / "data")):
                 server["inspect"]()
@@ -187,7 +190,7 @@ class Exceptions(unittest.TestCase):
             self.assertIn("PDF SHA-256 불일치", failed["error"])
             self.assertIsNone(failed["rechecks"])
             self.assertTrue(passed["success"])
-            self.assertEqual([passed[k] for k in ("conditions", "notices", "rechecks")], [7, 10, 6])
+            self.assertEqual([passed[k] for k in ("conditions", "notices", "rechecks")], [7, 10, 7])
             self.assertGreater(passed["duration_ms"], 0)
             self.assertTrue(passed["started"])
             self.assertNotIn(folder, str(failed))

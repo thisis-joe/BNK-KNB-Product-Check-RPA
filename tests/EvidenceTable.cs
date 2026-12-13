@@ -43,6 +43,8 @@ public class EvidenceTable
 
     public string[] GetExcerpts(string name) => excerpts[name.Normalize()];
 
+    public string CompareText(string name) => NoticeComparison.Compare(name.Normalize(), GetExcerpts(name));
+
     public bool Contains(string name) => excerpts.ContainsKey(name.Normalize());
 
     public void Append(string name, int pdfPage, int ocrPage, string pdfText, string ocrText)

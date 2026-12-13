@@ -38,7 +38,7 @@ internal static class EvidenceSearch
         });
         if (File.ReadAllText("ocr.csv") != "금리,0,2\n최단,2,1\n동률,1,1\n줄수,1,0\n쪽분리,0,0" ||
             !File.ReadAllLines("report.csv").Skip(1).SequenceEqual(new[] {
-                "금리,0,2,본문 재검토", "최단,2,1,페이지 불일치", "동률,1,1,양쪽 확인",
+                "금리,0,2,본문 재검토", "최단,2,1,페이지 불일치", "동률,1,1,내용 재검토",
                 "줄수,1,0,OCR 재검토", "쪽분리,0,0,근거 미확인" }))
             throw new Exception("채널별 근거 위치 또는 검토 상태 오류");
 

@@ -13,7 +13,7 @@ internal static class RagDecisions
             string.Join("\n", items.Select(item => $"{item},{item}")));
         File.WriteAllText("data/pages.json", JsonSerializer.Serialize(new[] {
             new { page = 1, text = string.Join("\n", items.SkipLast(1).Select(i => i + " 본문")),
-                  ocr = string.Join("\n", items.Select(i => i + " 이미지")) }
+                  ocr = string.Join("\n", items.Select(i => i + (i == "스캔" ? " 이미지" : " 본문"))) }
         }));
         const string header = "| 항목 | 질문 | 위치 |\n| --- | --- | --- |\n";
         File.WriteAllText("data/criteria.md", header +

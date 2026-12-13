@@ -54,9 +54,9 @@
         </Assign>
         <If DisplayName="본문과 이미지에 같은 쪽 근거가 있는가" Condition='[matches(1) = matches(2) AndAlso matches(1) &lt;&gt; "0"]'>
           <If.Then>
-            <Assign DisplayName="교차 확인">
+            <Assign DisplayName="동일 문구 또는 항목별 조건 대조">
               <Assign.To><OutArgument x:TypeArguments="x:String">[statusText]</OutArgument></Assign.To>
-              <Assign.Value><InArgument x:TypeArguments="x:String">양쪽 확인</InArgument></Assign.Value>
+              <Assign.Value><InArgument x:TypeArguments="x:String">[evidence.CompareText(matches(0))]</InArgument></Assign.Value>
             </Assign>
           </If.Then>
           <If.Else>
@@ -66,7 +66,7 @@
             </Assign>
           </If.Else>
         </If>
-        <WriteLine DisplayName="점검 로그" Text='[If(statusText = "양쪽 확인", "", "업무 검토 · ") &amp; matches(0) &amp; " · " &amp; statusText]'/>
+        <WriteLine DisplayName="점검 로그" Text='[If((statusText = "양쪽 확인" OrElse statusText = "일치"), "", "업무 검토 · ") &amp; matches(0) &amp; " · " &amp; statusText]'/>
         <Assign DisplayName="점검표에 추가">
           <Assign.To><OutArgument x:TypeArguments="x:String">[report]</OutArgument></Assign.To>
           <Assign.Value><InArgument x:TypeArguments="x:String">[report &amp; checks(i) &amp; "," &amp; statusText &amp; Environment.NewLine]</InArgument></Assign.Value>
@@ -113,7 +113,7 @@
           </Assign>
           <Assign DisplayName="유효한 단일 기준과 동일 쪽 교차 확인 및 근거 필수">
             <Assign.To><OutArgument x:TypeArguments="x:Boolean">[eligible]</OutArgument></Assign.To>
-            <Assign.Value><InArgument x:TypeArguments="x:Boolean">[rule &lt;&gt; "" AndAlso statusText = "양쪽 확인" AndAlso Not String.IsNullOrWhiteSpace(excerpt)]</InArgument></Assign.Value>
+            <Assign.Value><InArgument x:TypeArguments="x:Boolean">[rule &lt;&gt; "" AndAlso (statusText = "양쪽 확인" OrElse statusText = "일치") AndAlso Not String.IsNullOrWhiteSpace(excerpt)]</InArgument></Assign.Value>
           </Assign>
           <Assign DisplayName="보고서용 항목 구성">
             <Assign.To><OutArgument x:TypeArguments="local:ReviewRow">[entry]</OutArgument></Assign.To>

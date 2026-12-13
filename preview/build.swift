@@ -26,7 +26,7 @@ let items = try read("report.csv").split(separator: "\n").dropFirst().map { row 
     if pageNo > 0, let page = document.page(at: pageNo-1) {
         let box = page.bounds(for: .mediaBox)
         let words = terms[name]!
-        let anchor = words.first == "우대이율" ? "제공조건" : words[0]
+        let anchor = ["우대이율 조건": "제공조건", "만기 후 이율": "만기후이율"][name] ?? words[0]
         if let hit = document.findString(anchor, withOptions: []).last(where: { $0.pages.first == page }) {
             y = (box.maxY - hit.bounds(for: page).midY) / box.height
         }

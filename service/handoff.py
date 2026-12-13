@@ -28,7 +28,8 @@ def condition(state, name, web, pdf):
     if state == "표시값 동일":
         return ("적용일 확인", "수치는 같아도 홈페이지의 만기지급식 약정금리와 설명서의 기본이율은 명칭이 다릅니다. 적용일과 지급 방식을 확인하세요."
                 if title == "약정금리" else "수치는 같아도 적용일과 우대 조건이 같은지 확인해야 합니다.",
-                f"두 자료에 표시된 {title} 수치는 같습니다. 가입일에 적용되는 조건을 확인해 안내드리겠습니다.")
+                f"홈페이지의 {title}는 {web}, 상품설명서의 기본이율은 {pdf}입니다. 가입일에 적용되는 조건을 확인해 안내드리겠습니다."
+                if title == "약정금리" else f"두 자료의 {title} 수치는 {web}로 같습니다. 가입일에 적용되는 조건을 확인해 안내드리겠습니다.")
     if state == "일치":
         if re.fullmatch(r"[0-9]+원", web):
             web = f"{int(web[:-1]):,}원"
@@ -36,23 +37,40 @@ def condition(state, name, web, pdf):
                 f"홈페이지와 상품설명서에 표시된 {title} 조건은 모두 {web}입니다.")
     if state == "불일치":
         return ("조건 차이", "두 자료의 가입 조건이 다릅니다. 현재 적용되는 조건을 상품 담당자에게 확인하세요.",
-                f"{title} 조건이 홈페이지와 상품설명서에 다르게 표시되어 있어 확인 후 안내드리겠습니다.")
+                f"{title} 조건이 홈페이지에는 {web}, 상품설명서에는 {pdf}로 표시되어 있어 확인 후 안내드리겠습니다.")
     return ("비교 보류", "값이나 적용 기준을 확인하기 어려워 비교를 보류했습니다. 아래 원문과 비교 조건을 확인하세요.",
             f"{title} 항목은 두 자료만으로 비교하기 어려워 담당자 확인 후 안내드리겠습니다.")
 
 
-def notice(state, pending, name):
+def notice(state, pending, name, excerpts=()):
     if state == "OCR 재검토":
         return ("이미지 미확인", "설명서 본문에서 찾은 문구를 이미지 문자 인식(OCR)으로는 찾지 못했습니다. "
                 "표 배치나 인식 차이일 수 있으므로 원문을 확인하세요.",
                 f"설명서 본문에 ‘{name}’ 관련 내용이 있습니다. 이미지 자동 판독으로는 같은 내용을 확인하기 어려워 원문을 확인해 안내드리겠습니다.")
-    if state == "양쪽 확인" and not pending:
-        return ("양쪽 확인", "본문과 이미지에서 같은 쪽에 관련 문구가 있습니다. 세부 조건은 원문에서 확인하세요.",
-                f"‘{name}’ 관련 내용은 상품설명서에서 함께 확인하실 수 있습니다.")
+    if not pending and state in ("일치", "양쪽 확인"):
+        if state == "일치":
+            reason = "설명서 본문과 이미지에서 읽은 문구가 같습니다."
+        else:
+            subject = {
+                "가입대상": "가입 가능 범위와 제외 대상이",
+                "가입기간": "기간과 단위가",
+                "이자 지급방식": "이자 지급 시점과 방식이",
+                "만기 후 이율": "기간별 적용 기준과 비율이",
+                "예금자보호": "보호 한도와 합산 범위가",
+            }.get(name, "핵심 조건이")
+            reason = f"설명서 본문과 이미지의 표현이나 배치는 달라도 {subject} 같습니다."
+        label = "일치" if state == "일치" else "맥락 일치"
+        return label, reason, f"상품설명서의 ‘{name}’ 항목을 안내해 드리겠습니다."
+    if state == "내용 재검토":
+        reason = "같은 쪽에서 찾은 두 문구의 조건이 다르거나 일부가 빠져 있습니다. 아래 원문을 대조하세요."
+        if name == "기본이율" and len(excerpts) == 2 and "세전" in excerpts[0] and "세전" not in excerpts[1]:
+            reason = "설명서 본문의 ‘세전’ 표기가 이미지 인식 결과에 없습니다. 원본에서 세금 기준과 이율을 확인하세요."
+        return "조건 재검토", reason, f"‘{name}’의 세부 조건을 원문에서 확인한 뒤 안내드리겠습니다."
+    if state in ("일치", "양쪽 확인"):
+        return "근거 확인", "점검 기준 또는 발췌 근거가 부족합니다.", f"‘{name}’의 세부 조건을 확인한 뒤 안내드리겠습니다."
     label, reason = {
         "본문 재검토": ("본문 미확인", "이미지에서만 관련 문구를 찾았습니다. 본문 검색 결과와 대조할 수 없어 원문 확인이 필요합니다."),
         "페이지 불일치": ("쪽수 차이", "본문과 이미지에서 문구가 서로 다른 쪽에 있습니다. 같은 조건을 설명하는지 확인하세요."),
-        "양쪽 확인": ("근거 확인", "두 검색 결과가 있지만 점검 기준 또는 발췌 근거가 부족합니다. 원문과 기준을 확인하세요."),
     }.get(state, ("근거 미확인", "본문과 이미지에서 검색 조건을 만족하는 구간을 찾지 못했습니다. 실제 누락 여부는 원문에서 확인하세요."))
     return label, reason, f"‘{name}’ 항목은 자동 검색 결과만으로 판단하기 어려워 원문과 세부 조건을 확인해 안내드리겠습니다."
 
@@ -83,7 +101,7 @@ def prepare(work, files, completed, env):
                           why=why, script=script, page=1, values=[web, pdf], excerpts=[left, right], note=note))
     for name, pdf, ocr, state in rows(files["/report.csv"])[1:]:
         key = ("필수 안내", name)
-        label, why, script = notice(state, key in pending, name)
+        label, why, script = notice(state, key in pending, name, evidence[name])
         values = [p + "쪽" if p != "0" else "찾지 못함" for p in (pdf, ocr)]
         items.append(dict(group=key[0], name=name, state=state, pending=key in pending, label=label,
                           why=why, script=script, page=int(pdf) or int(ocr), values=values,
