@@ -123,8 +123,9 @@
           <p id="phrase"></p>
           <small id="feedback" role="status"></small>
         </section>
-        <details id="evidence" open>
-          <summary>원문 대조</summary>
+        <section id="evidence" aria-labelledby="evidenceTitle">
+          <h3 id="evidenceTitle" tabindex="-1">원문 대조</h3>
+          <p id="noticeScope" hidden>자동 판정은 설명서 본문과 OCR을 비교한 결과입니다. 홈페이지는 직접 대조용입니다.</p>
           <section id="audit" hidden aria-label="상품번호별 금리와 특약 대조">
             <div class="row auditHead">
               <label for="version">비교할 공시</label>
@@ -150,7 +151,8 @@
                 <div class="row tools">
                   <select id="section" aria-label="홈페이지 구역">
                     <option value="top">상품 상단</option><option value="rates">금리표</option>
-                    <option value="info">상품안내</option><option value="history">개정 이력</option>
+                    <option value="maturity">만기 후 이율</option><option value="early">중도해지</option>
+                    <option value="info">상품안내</option><option value="history">유의사항·개정 이력</option>
                     <option value="full">전체 화면</option>
                   </select>
                   <button id="smaller" aria-label="홈페이지 축소">−</button><span id="magnification"></span>
@@ -163,10 +165,6 @@
                 <p id="noCapture" role="status" hidden>이 구역의 캡처를 불러오지 못했습니다.</p>
               </div>
               <div id="webRows"></div>
-              <div id="extracts">
-                <h4>설명서 본문</h4><p id="excerpt"></p>
-                <h4>이미지 인식 (OCR)</h4><p id="recognized"></p>
-              </div>
               <p id="note"></p>
             </section>
             <section class="document">
@@ -189,7 +187,14 @@
               <p id="unavailable" role="status" hidden>첨부 원문을 불러오지 못했습니다.</p>
             </section>
           </div>
-        </details>
+          <details id="extracts" hidden>
+            <summary>자동 판정에 사용한 설명서 문구</summary>
+            <div class="documents">
+              <div><h4>설명서 본문</h4><p id="excerpt"></p></div>
+              <div><h4>설명서 이미지 인식 (OCR)</h4><p id="recognized"></p></div>
+            </div>
+          </details>
+        </section>
       </article>
     </div>
     <a class="toTop" href="#home">맨 위로<svg aria-hidden="true"><use href="#chevron"/></svg></a>

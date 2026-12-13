@@ -49,7 +49,7 @@ const base = process.env.BASE || 'http://127.0.0.1:8769/';
     await page.fill('#opsQuery','포춘');
     await page.click('.caseRow button');
     await page.waitForSelector('#snapshot[src*="0000212114-"]');
-    assert.equal(await page.evaluate(()=>document.activeElement.tagName),'SUMMARY');
+    assert.equal(await page.evaluate(()=>document.activeElement.id),'evidenceTitle');
     await page.selectOption('#documentType','terms');
     await page.click('#next');
     await page.locator('#image').evaluate(im=>im.decode());

@@ -285,7 +285,6 @@ function showPage(n) {
 }
 $('image').onload = position;
 $('image').onerror = () => { $('unavailable').hidden = false; $('paper').hidden = true; };
-$('evidence').ontoggle = () => { if (desk && $('evidence').open) position(); };
 new ResizeObserver(() => { if (selected && desk) position(); }).observe($('paper'));
 $('prev').onclick = () => showPage(page-1);
 $('next').onclick = () => showPage(page+1);
@@ -335,7 +334,12 @@ function webKey(name) {
   if (name.includes('기본')) return 'base';
 }
 
+function noticeSource(item) {
+  if (item.group !== '거래 조건') return version?.noticeSources?.[item.name];
+}
 function captureSection(item) {
+  const notice = noticeSource(item);
+  if (notice) return notice.section;
   return item.section || (item.name.includes('가입') ? 'info' : /약정|우대/.test(item.name) ? 'rates' : 'top');
 }
 
@@ -349,9 +353,15 @@ function locateCapture() {
 
 function markCapture() {
   const mark = $('webMark');
-  const key = webKey(selected.name);
+  const key = noticeSource(selected)?.key || webKey(selected.name);
   const area = version.webMarks?.[$('section').value]?.[key];
   mark.hidden = !area;
+  if (selected.group !== '거래 조건') {
+    const source = noticeSource(selected);
+    const missing = source && !version.shots[source.section];
+    text('note', missing ? '이 점검에는 해당 구역의 캡처가 없어 관련 화면을 표시합니다.' :
+      !area && $('section').value === source?.section ? '이 캡처에서 해당 문구의 위치를 찾지 못했습니다.' : '');
+  }
   $('webLocate').disabled = !area && !version.webMarks?.[captureSection(selected)]?.[key];
   mark.classList.toggle('endLabel', key === 'max');
   if (!area) return;
@@ -432,6 +442,11 @@ function showVersion() {
   for (const option of documents.options) option.disabled = !version.files[option.value];
   if (!version.files[documents.value]) documents.value = version.files.description ? 'description' : version.files.terms ? 'terms' : 'description';
   for (const option of $('section').options) option.disabled = !version.shots[option.value];
+  const notice = noticeSource(selected);
+  if (notice) {
+    const fallback = ['maturity','early'].includes(notice.section) ? 'rates' : 'info';
+    $('section').value = version.shots[notice.section] ? notice.section : fallback;
+  }
   if ($('section').selectedOptions[0]?.disabled) {
     $('section').value = Array.from($('section').options).find(o => !o.disabled)?.value || 'top';
   }
@@ -473,12 +488,20 @@ function showVersion() {
 $('version').onchange = showVersion;
 
 function showSources(item, condition) {
-  const captured = condition && !!desk.audit?.products?.length;
-  $('audit').hidden = $('captures').hidden = $('documentType').hidden = !captured;
+  const captured = !!desk.audit?.products?.[0]?.shots && Object.keys(desk.audit.products[0].shots).length > 0;
+  $('audit').hidden = !captured || !condition;
+  $('captures').hidden = $('documentType').hidden = !captured;
+  $('noticeScope').hidden = condition || !captured;
   $('documentType').value = 'description';
   version = attachment = null;
   $('webRows').hidden = !condition || captured;
   $('extracts').hidden = condition;
+  $('extracts').open = !condition && !captured;
+  if (!condition) {
+    for (const [index, id] of ['excerpt', 'recognized'].entries()) {
+      text(id, item.excerpts[index].replace(/[\uE000-\uF8FF]/g, '').trim() || '검색 조건을 충족하는 문구를 찾지 못했습니다.');
+    }
+  }
   if (captured) {
     $('version').replaceChildren(...desk.audit.products.map((row,i) =>
       new Option((i ? '비교용 · ' : '점검 대상 · ')+row.id,row.id)));
@@ -534,9 +557,8 @@ function showSources(item, condition) {
       }
     }
   } else {
-    for (const [index, id] of ['excerpt', 'recognized'].entries()) {
-      text(id, item.excerpts[index].replace(/[\uE000-\uF8FF]/g, '').trim() || '검색 조건을 충족하는 문구를 찾지 못했습니다.');
-    }
+    text('sourceTitle', '홈페이지 캡처');
+    text('note', '이 점검에는 저장된 홈페이지 캡처가 없습니다.');
   }
   zoom = 100;
   showPage(anchor?.page || item.page || 1);
@@ -752,16 +774,11 @@ function renderQueue() {
       if (productId!==row.id || !desk) return;
       selected = desk.items.find(item=>item.group==='거래 조건' && item.pending) || desk.items[0];
       filter(category(selected));
-      $('evidence').open = true;
-      if (issue===2 && version?.shots.links) {
-        $('section').value = 'links';
-        showCapture();
-        if (version.unverified?.includes('terms')) {
-          $('documentType').value = 'terms';
-          showDocument();
-        }
+      if (issue===2 && version?.unverified?.includes('terms') && version.files.terms) {
+        $('documentType').value = 'terms';
+        showDocument();
       }
-      $('evidence').querySelector('summary').focus();
+      $('evidenceTitle').focus({preventScroll:true});
       $('evidence').scrollIntoView({block:'start'});
     };
     line.append(title,detail,action);

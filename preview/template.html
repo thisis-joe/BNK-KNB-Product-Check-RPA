@@ -74,7 +74,8 @@ function originals(item) {
  const links=document.createElement('div');
  const frame=document.createElement('div'), mark=document.createElement('span');
  frame.className='capture';mark.className='ocr';frame.append(image,mark);
- const key=/가입금액/.test(item.name)?'amount':/기간/.test(item.name)?'period':/우대/.test(item.name)?'bonus':
+ const notice=!item.web && audit.products[0].noticeSources?.[item.name];
+ const key=notice?notice.key:/가입금액/.test(item.name)?'amount':/기간/.test(item.name)?'period':/우대/.test(item.name)?'bonus':
    /약정/.test(item.name)?'contract':/최고/.test(item.name)?'max':'base';
  const zoom=document.createElement('button');zoom.textContent='확대';warning.className='review';
  zoom.onclick=()=>{zoom.textContent=frame.classList.toggle('zoomed')?'축소':'확대'};
@@ -85,6 +86,9 @@ function originals(item) {
    const box=row.webMarks?.[section]?.[key];
    mark.hidden=!box;mark.classList.toggle('endLabel',key==='max');
    if(box)Object.assign(mark.style,{left:box.x*100+'%',width:box.w*100+'%',top:(box.y+box.h/2)*100+'%',height:box.h*100+'%'});
+   image.onload=()=>{
+     if(!mark.hidden && notice) panel.scrollTop += mark.getBoundingClientRect().top-panel.getBoundingClientRect().top-panel.clientHeight*.42;
+   };
    image.src=audit.images[area.value];image.alt=version.value+' '+area.selectedOptions[0].text;
  }
  function change(){
@@ -103,13 +107,19 @@ function originals(item) {
    }
    note.textContent='공시 개정 '+(f.webRevision||'미확인')+' · 특약 개정 '+(f.revision||'미확인')+' · 시행 '+(f.effective||'미확인')+' · 기존 가입자 '+(f.existing||'미확인');
    warning.textContent=[...row.warnings,...audit.errors].join(' · ');
+   if(notice){
+     version.hidden=true;
+     note.textContent='홈페이지 직접 대조용 · 자동 판정은 설명서 본문과 OCR 기준';
+     warning.textContent=row.shots[notice.section]?'':'해당 구역의 캡처가 없습니다.';
+   }
    area.replaceChildren();
-   for(const [key,name] of Object.entries({top:'상품 상단',rates:'금리표',info:'가입 조건',history:'개정 이력',full:'전체 화면'}))
+   for(const [key,name] of Object.entries({top:'상품 상단',rates:'금리표',maturity:'만기 후 이율',early:'중도해지',info:'상품안내',history:'유의사항·개정 이력',full:'전체 화면'}))
      if(row.shots[key])area.add(new Option(name,row.shots[key]));
    for(const [key,title] of [['terms','특약'],['description','비교 설명서']]){
      audit.documents[row.files[key]].pages.forEach((file,i)=>{if(audit.images[file])area.add(new Option(title+' '+(i+1)+'쪽',file))});
    }
-   area.value=row.shots[/가입/.test(item.name)?'info':/약정|우대/.test(item.name)?'rates':'top'];
+   const section=notice?notice.section:/가입/.test(item.name)?'info':/약정|우대/.test(item.name)?'rates':'top';
+   area.value=row.shots[section]||row.shots.rates||row.shots.info||row.shots.top;
    showImage();
  }
  version.onchange=change;area.onchange=showImage;
@@ -132,9 +142,10 @@ function draw(){
  }
  const x=selected;
  document.querySelector('.evidence').style.display=x.web?'none':'grid';
- $('reader').classList.toggle('single',!x.web);
+ const captured=!!audit?.products?.[0]?.noticeSources?.[x.name];
+ $('reader').classList.toggle('single',!x.web && !captured);
  $('rates').replaceChildren();
- if(x.web && audit){ originals(x); } else if(x.web){
+ if((x.web || captured) && audit){ originals(x); } else if(x.web){
    for(const [group,names] of [['상품 상단',['기본금리 · 상단','최고금리']],['금리표 · 적용이율',['약정금리 · 표','우대금리']],['가입 조건',['가입기간','최소 가입금액','최대 가입금액']]]){
      const h=document.createElement('h3');h.textContent=group;$('rates').append(h);
      for(const name of names){

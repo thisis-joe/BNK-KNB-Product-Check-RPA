@@ -96,7 +96,7 @@ async function capture(browser, dir, id, primary, documents, deposit) {
         for (const [tab, key] of [['D2','maturity'], ['D3','early']]) {
           const button = panel.locator('[data-irt-tab="'+tab+'"]');
           const details = panel.locator('[data-irt-tabPanel="'+tab+'"]');
-          if (!await button.isVisible() || !await details.count()) continue;
+          if (!await button.isVisible() || !await details.count() || !(await details.textContent()).trim()) continue;
           try {
             await button.click({timeout:2500});
             await details.waitFor({state:'visible', timeout:2500});

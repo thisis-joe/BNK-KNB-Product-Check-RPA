@@ -90,7 +90,9 @@ const {readFile} = require('node:fs/promises');
       await page.selectOption('#version',row.id);
       assert.equal(await page.getAttribute('#homeLink','href'),row.url);
       assert.equal(await page.getAttribute('#snapshotLink','href'),row.url);
-      assert.deepEqual(Object.keys(row.shots).sort(),['full','history','info','links','rates','top']);
+      for (const section of ['full','history','info','links','rates','top']) assert(row.shots[section]);
+      // Some earlier disclosures have an empty tab with no available capture.
+      if (row===original) assert(row.shots.maturity && row.shots.early);
       for (const [key,file] of Object.entries(row.shots)) {
         if (key === 'links') continue;
         await page.selectOption('#section',key);
@@ -156,8 +158,31 @@ const {readFile} = require('node:fs/promises');
     await checkClause('최고금리','이율에더하여',2);
     assert.match(await page.textContent('#anchorNote'),/최고금리 수치 미확인/);
     await checkClause('우대금리','거래감사특별금리',2);
-    await select('중도해지 산식');
-    assert(!await capture.isVisible());
+    assert.equal(await page.locator('details#evidence, #evidence > summary').count(),0);
+    const expectedNotices = {
+      '가입대상':['info','eligible'], '가입금액':['info','amount'], '가입기간':['info','period'],
+      '기본이율':['top','base'], '우대이율 조건':['info','bonusTerms'], '이자 지급방식':['top','payment'],
+      '중도해지 산식':['early','early'], '만기 후 이율':['maturity','maturity'],
+      '예금자보호':['history','protection'], '민원 연락처':['history','contact']
+    };
+    for (const [index,entry] of desk.items.entries()) {
+      if(entry.group==='거래 조건') continue;
+      const [section,key] = expectedNotices[entry.name];
+      await page.click(entry.pending?'#pending':entry.state==='일치'?'#matched':'#context');
+      await page.click('#list button[value="'+index+'"]');
+      await checkImage('#snapshot',audit.images[original.shots[section]]);
+      await checkCaptureMark(original,key);
+      assert(await page.isVisible('#paper'));
+      assert.equal(await page.inputValue('#documentType'),'description');
+      assert.equal(await page.textContent('#page'), entry.page+' / 4');
+      assert(await page.isVisible('#mark'));
+      assert(await page.isVisible('#noticeScope'));
+      assert(!await page.isVisible('#audit'));
+      assert(!await page.isVisible('#version'));
+      await page.click('#extracts summary');
+      assert(await page.isVisible('#recognized'));
+      assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+    }
     await page.click('#matched');
     await select('가입기간');
     await checkImage('#snapshot',audit.images[original.shots.info]);
@@ -206,7 +231,12 @@ const {readFile} = require('node:fs/promises');
     await page.reload();
     await page.waitForSelector('#list button');
     assert.equal(await reason(), summary.why);
+    await page.goto(new URL('/result#item-8',base).href);
+    await checkImage('#rates img',audit.images[original.shots.info]);
+    assert(await page.isVisible('#rates .ocr'));
+    assert(await page.isVisible('#img'));
     await page.goto(new URL('/result',base).href);
+    await page.reload();
     assert.equal(await page.textContent('#title'),'기본금리');
     assert(!(await page.innerText('#list')).match(/금리 · (상단|표)/));
     await page.selectOption('#rates select:first-child',alternate.id);
