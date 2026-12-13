@@ -11,8 +11,10 @@ DLL = ROOT / "tests/bin/Debug/net8.0/Verify.dll"
 DOTNET = shutil.which("dotnet") or Path.home() / ".dotnet/dotnet"
 
 # Substitute only the network boundary. Run the real XAML, including SHA-256.
-CURL = """#!/bin/sh
+CURL = r"""#!/bin/sh
 set -eu
+[ "$1" = "-q" ] && [ "$3" = "--proto" ] && [ "$4" = "=https" ] &&
+    [ "$5" = "--proto-redir" ] && [ "$6" = "=https" ] || exit 2
 while [ "$1" != "-o" ]; do shift; done
 case "$2" in
   */home)
@@ -21,10 +23,14 @@ case "$2" in
       timeout) exit 28 ;;
       permanent) echo 404; exit 22 ;;
       recover) if [ "$(wc -l < attempts)" -eq 1 ]; then echo 503; exit 22; fi ;;
-      link) echo changed > "$2"; exit 0 ;;
+      title) sed 's/<h2 class="lead">경남은행/<h2 class="lead">변경/' home.html > "$2"; exit 0 ;;
+      link) sed 's/210855/210856/g' home.html > "$2"; exit 0 ;;
+      split) sed 's/경남은행 다시 ON 정기예금 상품설명서/다른 문서<\/a><a>경남은행 다시 ON 정기예금 상품설명서/g' home.html > "$2"; exit 0 ;;
     esac
     cp home.html "$2" ;;
   */pdf)
+    echo request >> pdf_requests
+    if [ "$SCENARIO" = pdf_timeout ]; then echo partial > "$2"; exit 18; fi
     if [ "$SCENARIO" = hash ]; then echo damaged > "$2"; else cp product.pdf "$2"; fi ;;
   *) exit 2 ;;
 esac
@@ -43,6 +49,13 @@ class Exceptions(unittest.TestCase):
             for name in ("home.html", "product.pdf"):
                 shutil.copy(ROOT / "data" / name, work)
                 (work / "data" / name).write_text("previous")
+            if scenario == "http":
+                urls = work / "data/sources.txt"
+                urls.write_text(urls.read_text().replace("https:", "http:"))
+            if scenario == "rollback":
+                pdf = work / "data/product.pdf"
+                pdf.unlink()
+                pdf.mkdir()
             if scenario == "recover":
                 html = work / "home.html"
                 html.write_bytes(html.read_bytes().replace(">12개월</p>".encode(),
@@ -59,8 +72,15 @@ class Exceptions(unittest.TestCase):
                                     text=True, timeout=120)
             log = result.stdout
             self.assertIn(message, log, log)
-            self.assertEqual((work / "attempts").read_text().count("attempt"), attempts, log)
-            self.assertEqual(log.count("초 후 재시도"), attempts - 1, log)
+            if not attempts:
+                self.assertFalse((work / "attempts").exists())
+            else:
+                self.assertEqual((work / "attempts").read_text().count("attempt"), attempts, log)
+            if scenario in ("http", "title", "link", "split"):
+                self.assertFalse((work / "pdf_requests").exists())
+            if scenario == "pdf_timeout":
+                self.assertEqual((work / "pdf_requests").read_text().count("request"), 3)
+            self.assertEqual(log.count("초 후 재시도"), max(0, attempts - 1), log)
             self.assertFalse(list((work / "data").glob("download.*")))
             if scenario == "recover":
                 self.assertEqual(result.returncode, 0, log)
@@ -74,11 +94,21 @@ class Exceptions(unittest.TestCase):
                 if scenario == "ocr":
                     self.assertIn("pdf: OK", log)
                     return
+                self.assertNotIn("pdf: OK", log)
+                if scenario == "rollback":
+                    self.assertTrue((work / "data/product.pdf").is_dir())
+                    self.assertEqual((work / "data/home.html").read_bytes(), b"previous")
+                    return
                 for name in ("home.html", "product.pdf"):
                     self.assertEqual((work / "data" / name).read_bytes(), b"previous")
 
     def test_collection(self):
         for scenario, attempts, message in [
+            ("http", 0, "시스템 예외 · 공식 HTTPS 주소 확인 필요"),
+            ("title", 1, "업무 예외 · 원본 무결성 확인 필요 · 상품 또는 설명서 링크 변경"),
+            ("split", 1, "업무 예외 · 원본 무결성 확인 필요 · 상품 또는 설명서 링크 변경"),
+            ("pdf_timeout", 3, "시스템 예외 · 수집 실패 · 시도 3회 · 코드 18"),
+            ("rollback", 1, "시스템 예외 ·"),
             ("timeout", 3, "시스템 예외 · 수집 실패 · 시도 3회 · 코드 28"),
             ("permanent", 1, "시스템 예외 · 수집 실패 · 시도 1회 · 코드 22"),
             ("link", 1, "업무 예외 · 원본 무결성 확인 필요 · 상품 또는 설명서 링크 변경"),
