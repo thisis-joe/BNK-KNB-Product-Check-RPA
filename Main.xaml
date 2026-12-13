@@ -121,6 +121,6 @@
     <If DisplayName="RAG 오류 확인" Condition="[helper.ExitCode &lt;&gt; 0]">
       <If.Then><Throw Exception="[New System.IO.IOException(&quot;RAG 실행 실패&quot;)]"/></If.Then>
     </If>
-    <WriteLine DisplayName="완료 로그" Text="[&quot;report.csv 및 review.md 저장 완료 &quot; &amp; i.ToString() &amp; &quot;건&quot;]"/>
+    <WriteLine DisplayName="완료 로그" Text="[&quot;comparison.csv, report.csv 및 review.md 저장 완료 &quot; &amp; i.ToString() &amp; &quot;건&quot;]"/>
   </Sequence>
 </Activity>
