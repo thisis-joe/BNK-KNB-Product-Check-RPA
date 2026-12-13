@@ -39,6 +39,25 @@ void CheckOutputFormat()
             throw new Exception("거래 조건 JSON과 CSV 불일치");
     if (!parser.EndOfData) throw new Exception("거래 조건 CSV 초과 행");
 }
+void CheckRechecks(int conditions, int notices)
+{
+    var markdown = File.ReadAllText("review.md");
+    if (!markdown.Contains($"[재검토 목록](recheck.csv) · 거래 조건 {conditions}건 · 필수 안내 {notices}건") ||
+        !File.ReadAllBytes("recheck.csv").AsSpan().StartsWith(System.Text.Encoding.UTF8.GetPreamble()))
+        throw new Exception("재검토 집계 또는 인코딩 오류");
+    using var parser = new Microsoft.VisualBasic.FileIO.TextFieldParser("recheck.csv");
+    parser.SetDelimiters(",");
+    if (string.Join(",", parser.ReadFields()!) != "구분,항목,판정,근거,확인 사항")
+        throw new Exception("재검토 열 오류");
+    var rows = new List<string[]>();
+    while (!parser.EndOfData) rows.Add(parser.ReadFields()!);
+    var expectedItems = Comparisons().Where(r => r["state"] != "일치").Select(r => r["name"])
+        .Concat(File.ReadAllLines("report.csv").Skip(1).Select(line => line.Split(','))
+            .Where(fields => fields[3] != "양쪽 확인").Select(fields => fields[0]));
+    if (rows.Count != conditions + notices || !rows.Select(r => r[1]).SequenceEqual(expectedItems) ||
+        rows.Any(r => r.Length != 5 || r.Any(string.IsNullOrWhiteSpace)))
+        throw new Exception("재검토 항목 또는 근거 오류");
+}
 var temp = Directory.CreateTempSubdirectory("creditflow-");
 try
 {
@@ -56,6 +75,7 @@ try
             throw new Exception("기준 결과와 다릅니다. PDF 버전 및 OCR을 확인하세요.");
         var review = File.ReadAllText("review.md");
         CheckOutputFormat();
+        CheckRechecks(4, 2);
         EvidenceSearch.CheckExcerpts(expectedEvidence);
         Check(0,"12개월","12개월","일치");
         Check(1,"1000000원","1000000원","일치");
@@ -82,6 +102,7 @@ try
         .Replace("최대&nbsp;50억원", "최대&nbsp;40억원")
         .Replace(">12개월</p>", ">6개월</p>"));
     WorkflowInvoker.Invoke(workflow);
+    CheckRechecks(6, 2);
     Check(0,"6개월","12개월","불일치");
     Check(1,"1000000원","1000000원","일치");
     Check(2,"4000000000원","5000000000원","불일치");
@@ -117,6 +138,7 @@ try
     WorkflowInvoker.Invoke(workflow);
     Check(3,"2.00%","2.3%","표시값 차이");
     Check(5,"—","3.60%","미확인");
+    CheckRechecks(4, 4);
     var result = File.ReadAllLines("report.csv");
     if (!result.Take(9).SequenceEqual(expected.Take(9)) || result.Length != 11 ||
         result[9] != "예금자보호,0,0,근거 미확인" || result[10] != "민원 연락처,0,0,근거 미확인" ||

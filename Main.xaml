@@ -47,8 +47,9 @@
         <local:InvokeModule DisplayName="근거 검색" Module="Search" Evidence="[evidence]"/>
         <local:InvokeModule DisplayName="거래 조건 비교" Module="Compare"/>
         <local:InvokeModule DisplayName="필수 안내 및 기준 대조" Module="Review" Evidence="[evidence]" Reviews="[reviews]"/>
-        <local:InvokeModule DisplayName="초안 생성 및 보고서 저장" Module="Generate" Settings="[settings]" Reviews="[reviews]"/>
-        <WriteLine DisplayName="완료 로그" Text="[&quot;comparison.csv, report.csv 및 review.md 저장 완료 &quot; &amp; reviews.Rows.Count.ToString() &amp; &quot;건&quot;]"/>
+        <local:InvokeModule DisplayName="초안 생성" Module="Generate" Settings="[settings]" Reviews="[reviews]"/>
+        <local:InvokeModule DisplayName="최종 검토 보고서와 재검토 목록 저장" Module="Report" Settings="[settings]" Reviews="[reviews]"/>
+        <WriteLine DisplayName="완료 로그" Text="[&quot;comparison.csv, report.csv, recheck.csv 및 review.md 저장 완료 &quot; &amp; reviews.Rows.Count.ToString() &amp; &quot;건&quot;]"/>
       </Sequence>
     </TryCatch.Try>
     <TryCatch.Catches>

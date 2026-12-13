@@ -52,6 +52,9 @@ internal static class RagDecisions
             !Section("누락").Contains("미생성 (로컬 생성 오류)"))
             throw new Exception("기준 검증, 검토 순서, OCR 대체 또는 응답 분류 오류");
 
+        var flagged = File.ReadAllLines("recheck.csv").Where(line => line.StartsWith("\"필수 안내\"")).ToArray();
+        if (flagged.Length != 6 || !flagged[0].Contains("기준 미확인") || !flagged[5].Contains("OCR 1쪽"))
+            throw new Exception("기준 누락 또는 OCR 단독 근거 재검토 오류");
         var report = File.ReadAllText("report.csv");
         foreach (var stub in new[] { "import Darwin\nexit(2)", "print(\"invalid\")" })
         {

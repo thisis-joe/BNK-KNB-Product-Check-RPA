@@ -92,9 +92,5 @@
         </Sequence>
       </If.Then>
     </If>
-    <InvokeMethod DisplayName="review.md 저장" MethodName="Save">
-      <InvokeMethod.TargetObject><InArgument x:TypeArguments="local:ReviewTable">[reviews]</InArgument></InvokeMethod.TargetObject>
-      <InArgument x:TypeArguments="local:WorkflowSettings">[settings]</InArgument>
-    </InvokeMethod>
   </Sequence>
 </Activity>

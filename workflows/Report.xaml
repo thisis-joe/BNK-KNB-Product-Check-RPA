@@ -1,0 +1,111 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<Activity xmlns="http://schemas.microsoft.com/netfx/2009/xaml/activities" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" xmlns:proc="clr-namespace:System.Diagnostics;assembly=System.Diagnostics.Process" xmlns:s="clr-namespace:System;assembly=System.Private.CoreLib" xmlns:scg="clr-namespace:System.Collections.Generic;assembly=System.Private.CoreLib" xmlns:st="clr-namespace:System.Text;assembly=System.Private.CoreLib" xmlns:io="clr-namespace:System.IO;assembly=System.Private.CoreLib" xmlns:rx="clr-namespace:System.Text.RegularExpressions;assembly=System.Text.RegularExpressions" xmlns:local="clr-namespace:Disclosure;assembly=Verify" x:Class="Report">
+  <x:Members>
+    <x:Property Name="Settings" Type="InArgument(local:WorkflowSettings)"/>
+    <x:Property Name="Reviews" Type="InArgument(local:ReviewTable)"/>
+  </x:Members>
+  <TextExpression.NamespacesForImplementation>
+    <scg:List x:TypeArguments="x:String">
+      <x:String>System</x:String>
+      <x:String>System.IO</x:String>
+      <x:String>System.Linq</x:String>
+      <x:String>System.Text.RegularExpressions</x:String>
+      <x:String>Disclosure</x:String>
+    </scg:List>
+  </TextExpression.NamespacesForImplementation>
+  <TextExpression.ReferencesForImplementation>
+    <scg:List x:TypeArguments="AssemblyReference">
+      <AssemblyReference>System.Private.CoreLib</AssemblyReference>
+      <AssemblyReference>System.Diagnostics.Process</AssemblyReference>
+      <AssemblyReference>System.ComponentModel.Primitives</AssemblyReference>
+      <AssemblyReference>System.Runtime</AssemblyReference>
+      <AssemblyReference>Verify</AssemblyReference>
+      <AssemblyReference>System.Linq</AssemblyReference>
+      <AssemblyReference>System.Collections</AssemblyReference>
+      <AssemblyReference>System.Text.RegularExpressions</AssemblyReference>
+    </scg:List>
+  </TextExpression.ReferencesForImplementation>
+  <Sequence>
+    <Sequence.Variables>
+      <Variable x:TypeArguments="local:ReportFiles" Name="output" Default="[New ReportFiles()]"/>
+      <Variable x:TypeArguments="x:String" Name="md"/>
+      <Variable x:TypeArguments="x:String" Name="nl" Default="[Environment.NewLine]"/>
+    </Sequence.Variables>
+    <Assign DisplayName="원문 링크와 기준일 표시">
+      <Assign.To><OutArgument x:TypeArguments="x:String">[md]</OutArgument></Assign.To>
+      <Assign.Value><InArgument x:TypeArguments="x:String">[String.Join(nl,
+        "# 다시 ON 정기예금 점검표", "",
+        "[홈페이지](" &amp; settings.Sources(0) &amp; ") · 금리표 조회일 " &amp; If(output.Conditions(0).Date = "", "미확인", output.Conditions(0).Date) &amp;
+        " · [설명서](" &amp; settings.Sources(1) &amp; ") " &amp; output.Conditions(0).Edition &amp; " · [1쪽](data/product.pdf#page=1)", "",
+        "### 거래 조건 비교", "", "| 항목 | 홈페이지 | 설명서 | 결과 | 조건 |", "|---|---|---|---|---|", "")]</InArgument></Assign.Value>
+    </Assign>
+    <ForEach x:TypeArguments="local:ComparisonRow" Values="[output.Conditions]" DisplayName="거래 조건 표와 적용일 확인 대상">
+      <ActivityAction x:TypeArguments="local:ComparisonRow">
+        <ActivityAction.Argument><DelegateInArgument x:TypeArguments="local:ComparisonRow" Name="row"/></ActivityAction.Argument>
+        <Sequence>
+          <Assign>
+            <Assign.To><OutArgument x:TypeArguments="x:String">[md]</OutArgument></Assign.To>
+            <Assign.Value><InArgument x:TypeArguments="x:String">[md &amp; "| " &amp; String.Join(" | ", row.Name, row.Web, row.Pdf, row.State, row.Reason) &amp; " |" &amp; nl]</InArgument></Assign.Value>
+          </Assign>
+          <If Condition='[row.State &lt;&gt; "일치"]'>
+            <If.Then>
+              <InvokeMethod MethodName="Append" DisplayName="불일치·미확인 및 모든 금리 표시값 재검토">
+                <InvokeMethod.TargetObject><InArgument x:TypeArguments="local:ReportFiles">[output]</InArgument></InvokeMethod.TargetObject>
+                <InArgument x:TypeArguments="x:String">거래 조건</InArgument>
+                <InArgument x:TypeArguments="x:String">[row.Name]</InArgument>
+                <InArgument x:TypeArguments="x:String">[row.State]</InArgument>
+                <InArgument x:TypeArguments="x:String">["홈페이지 " &amp; row.Web &amp; " / 설명서 1쪽 " &amp; row.Pdf]</InArgument>
+                <InArgument x:TypeArguments="x:String">[row.Reason]</InArgument>
+              </InvokeMethod>
+            </If.Then>
+          </If>
+        </Sequence>
+      </ActivityAction>
+    </ForEach>
+    <Assign DisplayName="거래 조건 유의사항과 안내 검색 집계">
+      <Assign.To><OutArgument x:TypeArguments="x:String">[md]</OutArgument></Assign.To>
+      <Assign.Value><InArgument x:TypeArguments="x:String">[md &amp; String.Join(nl, "",
+        "금리표 조회일은 상단 요약의 적용일을 보장하지 않습니다. 신규일 고시와 개정 이력을 확인하세요. [양쪽 발췌](comparison.csv)", "",
+        "[재검토 목록](recheck.csv) · 거래 조건 " &amp; output.RowCount.ToString() &amp; "건 · 필수 안내 " &amp; reviews.Rows.Where(Function(r) r.NeedsReview).Count().ToString() &amp; "건", "",
+        "### 필수 안내 검색", "",
+        "[실습 기준](data/criteria.md) · 같은 쪽에서 검색돼도 질문의 모든 조건이 충족됐는지는 사람이 확인합니다. 법적 판단 제외.", "",
+        "전체 " &amp; reviews.Rows.Count.ToString() &amp; "건 중 담당자 확인 " &amp; reviews.Rows.Where(Function(r) r.NeedsReview).Count().ToString() &amp; "건 · 본문 우선 발췌", "")]</InArgument></Assign.Value>
+    </Assign>
+    <ForEach x:TypeArguments="local:ReviewRow" Values="[reviews.Rows.OrderByDescending(Function(r) r.NeedsReview)]" DisplayName="담당자 확인 우선 정렬">
+      <ActivityAction x:TypeArguments="local:ReviewRow">
+        <ActivityAction.Argument><DelegateInArgument x:TypeArguments="local:ReviewRow" Name="entry"/></ActivityAction.Argument>
+        <Sequence>
+          <Sequence.Variables>
+            <Variable x:TypeArguments="x:String" Name="bodyPage" Default='[If(entry.Pdf = "0", "본문 검색 근거 없음", "본문 " &amp; entry.Pdf &amp; "쪽")]'/>
+            <Variable x:TypeArguments="x:String" Name="ocrPage" Default='[If(entry.Ocr = "0", "OCR 검색 근거 없음", "OCR " &amp; entry.Ocr &amp; "쪽")]'/>
+          </Sequence.Variables>
+          <If Condition="[entry.NeedsReview]">
+            <If.Then>
+              <InvokeMethod MethodName="Append" DisplayName="기준 또는 교차 확인 근거 부족">
+                <InvokeMethod.TargetObject><InArgument x:TypeArguments="local:ReportFiles">[output]</InArgument></InvokeMethod.TargetObject>
+                <InArgument x:TypeArguments="x:String">필수 안내</InArgument>
+                <InArgument x:TypeArguments="x:String">[entry.Item]</InArgument>
+                <InArgument x:TypeArguments="x:String">[entry.State]</InArgument>
+                <InArgument x:TypeArguments="x:String">[bodyPage &amp; " / " &amp; ocrPage]</InArgument>
+                <InArgument x:TypeArguments="x:String">[entry.Rule &amp; " · " &amp; entry.Note]</InArgument>
+              </InvokeMethod>
+            </If.Then>
+          </If>
+          <Assign DisplayName="실습 질문, 채널별 페이지, 발췌와 생성 결과">
+            <Assign.To><OutArgument x:TypeArguments="x:String">[md]</OutArgument></Assign.To>
+            <Assign.Value><InArgument x:TypeArguments="x:String">[md &amp; String.Join(nl, "",
+              "## " &amp; entry.Item &amp; " · " &amp; entry.State, "", "실습 기준 · " &amp; entry.Rule, "",
+              "- " &amp; If(entry.Pdf = "0", bodyPage, "[" &amp; bodyPage &amp; "](data/product.pdf#page=" &amp; entry.Pdf &amp; ")"),
+              "- " &amp; If(entry.Ocr = "0", ocrPage, "[" &amp; ocrPage &amp; "](data/product.pdf#page=" &amp; entry.Ocr &amp; ")"),
+              If(entry.Excerpt = "", "", nl &amp; "&gt; " &amp; entry.Excerpt &amp; nl), entry.Note, "")]</InArgument></Assign.Value>
+          </Assign>
+        </Sequence>
+      </ActivityAction>
+    </ForEach>
+    <InvokeMethod MethodName="Save" DisplayName="보고서와 재검토 CSV 저장">
+      <InvokeMethod.TargetObject><InArgument x:TypeArguments="local:ReportFiles">[output]</InArgument></InvokeMethod.TargetObject>
+      <InArgument x:TypeArguments="x:String">[md]</InArgument>
+      <InArgument x:TypeArguments="x:String">구분,항목,판정,근거,확인 사항</InArgument>
+    </InvokeMethod>
+  </Sequence>
+</Activity>
