@@ -72,6 +72,12 @@ def month_rate(text, month):
 def pdf_rates(pdf, month):
     if not month:
         return None,None,None
+    dual = re.search(r'기본이율계약기간만기지급식월이자지급식([^※]{1,180})',pdf)
+    if dual:
+        values = re.findall(r'(\d+)(년|개월)(?:이상|제)(\d\.\d{2})(\d\.\d{2})(?![.])',dual[1])
+        hits = [base for n,unit,base,_ in values if int(n)*(12 if unit=='년' else 1)==int(month)]
+        if len(hits)==1:
+            return hits[0],None,None
     triple = extract(r'계약기간기본이율우대이율최대이율\(연,세전\)'+month+'개월'+RATE*3,pdf)
     if triple:
         return triple
@@ -124,11 +130,15 @@ def compare(row,pdf,contract):
     if clean(row['name']) == TITLE.lower() and pdf and contract:
         return evaluate(row,pdf.upper(),contract.upper())
     f,warnings = dates(row,pdf,contract)
-    top, table = clean(row.get('top','')), row.get('rates','')
+    top, table = clean(row.get('top','')).split('공유하기')[0], row.get('rates','')
     month = extract(r'세전,(\d+)개월',top)
     base,maximum = extract('기본'+RATE,top),extract('연최고'+RATE,top)
     table_body = table.split('우대금리')[0].split('이자계산')[0]
-    agreed = month_rate(table_body,month) if month and '[만기지급식]' in table_body else None
+    maturity = table_body.split('[만기지급식]')[-1].split('약정금리')[0]
+    agreed = month_rate(maturity,month) if month and table_body.count('[만기지급식]')==1 else None
+    if agreed and len(agreed.partition('.')[2])>6:
+        warnings.append('금리표 소수 자릿수 이상 · 원문 확인')
+        agreed = None
     bonus = extract(r'우대(?:금리|이율)(?:\(연,세전,|:)(?:최고|최대)'+RATE,clean(table))
     other,extra,cap = pdf_rates(pdf,month)
     special = extract(r'우대(?:이율|금리)(?:은|는|:)?(?:최대|최고)(?:연)?'+RATE,contract)
