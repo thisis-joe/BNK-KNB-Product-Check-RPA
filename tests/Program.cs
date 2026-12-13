@@ -11,6 +11,14 @@ if (args.SequenceEqual(new[] { "--run" }))
 }
 
 Environment.SetEnvironmentVariable("DISCLOSURE_FIXTURE", "1");
+Dictionary<string,string>[] Comparisons() =>
+    System.Text.Json.JsonSerializer.Deserialize<Dictionary<string,string>[]>(File.ReadAllText("comparison.json"))!;
+void Check(int index, string web, string pdf, string state)
+{
+    var row = Comparisons()[index];
+    if (row["web"] != web || row["pdf"] != pdf || row["state"] != state)
+        throw new Exception($"비교 실패 {row["name"]} {row["web"]} / {row["pdf"]} {row["state"]}");
+}
 var expected = File.ReadAllLines("tests/expected.csv");
 var temp = Directory.CreateTempSubdirectory("creditflow-");
 try
@@ -25,6 +33,18 @@ try
         if (!File.ReadAllLines("report.csv").SequenceEqual(expected))
             throw new Exception("기준 결과와 다릅니다. PDF 버전 및 OCR을 확인하세요.");
         var review = File.ReadAllText("review.md");
+        Check(0,"12개월","12개월","일치");
+        Check(1,"1000000원","1000000원","일치");
+        Check(2,"5000000000원","5000000000원","일치");
+        Check(3,"2.00%","2.3%","표시값 차이");
+        Check(4,"2.30%","2.3%","표시값 동일");
+        Check(5,"3.45%","3.60%","표시값 차이");
+        Check(6,"1.45%","1.30%","표시값 차이");
+        if (Comparisons().Length != 7 || Comparisons().Any(r => r["date"] == "" ||
+            r["edition"] != "2026.08.06" || r["left"] == "" || r["right"] == "") ||
+            review.Split("실습 기준 · ").Length != 11 || review.Contains("기준 미확인") ||
+            !review.Contains("가산 수준") || !review.Contains("표시값 차이"))
+            throw new Exception("출처 또는 기준 검색 실패");
         if (!review.Contains("1.30%") || !review.Contains("경과일수/계약일수") ||
             !review.Contains("50%") || review.Split("생성 생략").Length != 3)
             throw new Exception("본문 근거 또는 생성 생략 오류");
@@ -33,6 +53,18 @@ try
         Console.WriteLine($"PASS 원본 {run}회차 10개 항목 및 검색 근거");
     }
 
+    var home = File.ReadAllText("data/home.html");
+    File.WriteAllText("data/home.html", home.Replace("1백만원", "1,000,000원")
+        .Replace("최대&nbsp;50억원", "최대&nbsp;40억원")
+        .Replace(">12개월</p>", ">6개월</p>"));
+    WorkflowInvoker.Invoke(workflow);
+    Check(0,"6개월","12개월","불일치");
+    Check(1,"1000000원","1000000원","일치");
+    Check(2,"4000000000원","5000000000원","불일치");
+    if (Comparisons().Skip(3).Any(r => r["state"] != "미확인"))
+        throw new Exception("기간이 다른 금리 대조");
+    Console.WriteLine("PASS 기간·상한 불일치, 원 단위 환산, 금리 조건 미확인");
+    File.WriteAllText("data/home.html", home.Replace(">3.45</span>", ">조회불가</span>"));
     File.Move("data/product.pdf", "original.pdf");
     var start = new System.Diagnostics.ProcessStartInfo("/usr/bin/swift");
     start.ArgumentList.Add(Path.Combine(root, "tests/omit.swift"));
@@ -40,6 +72,7 @@ try
     process.WaitForExit();
     if (process.ExitCode != 0) throw new Exception("테스트 PDF 생성 실패");
     WorkflowInvoker.Invoke(workflow);
+    Check(5,"—","3.60%","미확인");
     var result = File.ReadAllLines("report.csv");
     if (!result.Take(9).SequenceEqual(expected.Take(9)) || result.Length != 11 ||
         result[9] != "예금자보호,0,0,근거 미확인" || result[10] != "민원 연락처,0,0,근거 미확인" ||
