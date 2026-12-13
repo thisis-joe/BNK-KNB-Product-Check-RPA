@@ -191,21 +191,46 @@
 </main>
 <dialog id="ops" aria-labelledby="opsTitle">
   <div class="dialogHead row">
-    <h2 id="opsTitle">RPA 담당자용</h2>
+    <h2 id="opsTitle">RPA 운영 현황</h2>
     <button aria-label="닫기" class="close"><svg aria-hidden="true"><use href="#close"/></svg></button>
   </div>
   <div class="tabs row" role="group" aria-label="운영 정보">
-    <button id="logs" aria-pressed="true">실행 로그</button>
+    <button id="overview" aria-pressed="true">예금 점검</button>
     <button id="runs" aria-pressed="false">실행 이력</button>
-    <button id="reload"><svg aria-hidden="true"><use href="#refresh"/></svg>새로고침</button>
+    <button id="logs" aria-pressed="false">로그</button>
+    <button id="reload" aria-label="새로고침"><svg aria-hidden="true"><use href="#refresh"/></svg><span>새로고침</span></button>
   </div>
   <p id="warning" role="alert"></p>
   <p id="hint" role="status"></p>
-  <pre id="log" tabindex="0" aria-label="최근 실행 로그"></pre>
+  <div id="monitoring">
+    <div class="schedule">
+      <div><h3>매일 04:00 <small>한국 시각</small></h3><p id="planned"></p></div>
+      <div><h3 id="recent"></h3><p id="runtime"></p></div>
+    </div>
+    <p id="jobIssue" role="alert"></p>
+    <div id="totals" role="group" aria-label="상품별 최신 결과 필터">
+      <button data-scope="all" aria-pressed="true">전체 상품<b></b></button>
+      <button data-scope="failed" aria-pressed="false">기술 실패<b></b></button>
+      <button data-scope="diff" aria-pressed="false">금리 차이<b></b></button>
+      <button data-scope="docs" aria-pressed="false">첨부 확인<b></b></button>
+    </div>
+    <p id="coverage"></p>
+    <div class="queueHead row">
+      <h3 id="queueLabel">상품별 조치</h3>
+      <input id="opsQuery" type="search" aria-label="운영 상품명 또는 상품번호" placeholder="상품명 또는 상품번호">
+    </div>
+    <div id="queue" role="list" aria-labelledby="queueLabel"></div>
+    <p id="noJobs" role="status"></p>
+  </div>
   <div id="history" tabindex="0" aria-label="최근 실행 이력" hidden>
-    <table><thead><tr><th>시작 시각</th><th>결과</th><th>소요 시간</th><th>거래 조건</th><th>필수 안내</th><th>재검토</th><th>오류 요약</th></tr></thead>
+    <table><thead><tr><th>시작 시각</th><th>실행 구분</th><th>결과</th><th>소요 시간</th><th>대상</th><th>기술 실패</th><th>실행번호 및 오류</th></tr></thead>
     <tbody id="records"></tbody></table>
   </div>
+  <div id="logTools" class="row" hidden>
+    <label for="logSource">최근 로그</label>
+    <select id="logSource"><option value="deposit">예금 자동 점검</option><option value="desk">다시 ON 정밀 점검</option></select>
+  </div>
+  <pre id="log" tabindex="0" aria-label="최근 실행 로그" hidden></pre>
 </dialog>
 <dialog id="mail" aria-labelledby="mailTitle">
   <div class="dialogHead row">

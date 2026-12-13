@@ -262,3 +262,44 @@ footer .row{justify-content:flex-end;flex-wrap:wrap}
   .actions button{font-size:12px}
   .wrap{width:calc(100% - 24px)}
 }
+
+/* RPA operations */
+#ops{width:min(1040px,95vw);height:min(850px,92dvh)}
+#ops .dialogHead,#ops .tabs{flex:none}
+#ops .tabs{padding-left:2px}
+#ops .tabs button:focus-visible{outline-offset:-2px}
+#monitoring{overflow:auto;min-height:0;padding:18px 5px 10px 2px}
+.schedule,#totals,.caseRow{display:grid;align-items:center}
+.schedule{grid-template-columns:1fr 1fr;gap:16px;background:var(--bg);border-radius:12px;padding:16px 20px}
+.schedule small,.caseRow small,#coverage{font-size:var(--small);color:var(--sub);font-weight:400}
+.schedule p{font-size:14px;margin-top:4px}
+#jobIssue{color:var(--error);margin-top:12px}
+#totals{grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;margin:16px 0 8px}
+#totals button{display:flex;justify-content:space-between;color:var(--sub);border-color:var(--line);padding:10px 16px}
+#totals button[aria-pressed=true]{color:var(--deep);border-color:var(--brand);background:var(--pale)}
+#totals b{font-size:23px;line-height:1.4;font-variant-numeric:tabular-nums}
+.queueHead{justify-content:space-between;position:sticky;top:0;background:white;z-index:1;border-bottom:1px solid var(--line);padding:14px 0}
+#opsQuery,#logSource{border-radius:8px;border:1px solid var(--border);min-height:40px;padding:6px 11px;background:white;font:inherit;color:var(--ink);max-width:50%}
+#logTools{padding-bottom:12px}
+.caseRow{grid-template-columns:minmax(0,1fr) minmax(0,1.65fr) auto;gap:14px;border-bottom:1px solid var(--line);padding:13px 0;font-size:14px}
+.caseRow .tag{margin-right:8px;display:inline-block}
+.caseRow .fault{color:var(--error);background:var(--pale)}
+.caseRow small{display:block;margin-top:3px}
+.caseRow button{font-size:var(--small);padding:6px 12px}
+#noJobs{text-align:center;padding:32px}
+.meta{flex-wrap:wrap}
+@media(max-width:710px){
+  #totals{grid-template-columns:1fr 1fr;gap:6px}
+  #totals button{padding:7px 10px;font-size:13px}
+  #totals b{font-size:19px}
+  .schedule{grid-template-columns:1fr;padding:13px;gap:10px}
+  .schedule h3,.queueHead h3{font-size:15px}
+  .schedule p,.caseRow,#coverage{font-size:13px}
+  .caseRow{grid-template-columns:minmax(0,1fr) auto;gap:7px}
+  .caseRow button{grid-column:2;grid-row:1}
+  .caseRow div:nth-child(2){grid-column:1/-1}
+  #reload span{display:none}
+  #opsQuery{font-size:13px;padding:5px 6px}
+  #monitoring{padding:12px 2px}
+  #ops .tabs{gap:12px}
+}

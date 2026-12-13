@@ -5,7 +5,7 @@ const label = (id, value) => { $(id).querySelector('span').textContent = value; 
 const active = (id, value) => $(id).setAttribute('aria-pressed', String(value));
 const ops = $('ops'), mail = $('mail');
 let desk, state, selected, timer, generation = 0;
-let posting = false, requestError = false, online = false, showingLog = true, opsRequest = 0;
+let posting = false, requestError = false, online = false, opsRequest = 0;
 const enabledProduct = '0000211861';
 let productId = enabledProduct, deposit = true, legacy = false, chooseProduct;
 const endpoint = () => '/api/deposits/' + productId;
@@ -127,7 +127,7 @@ async function loadProducts() {
         text('reference', '경남은행 ' + source + code + ' · 2026.12.13 수집');
       }
       showProduct();
-      if (changed && deposit) poll();
+      if (changed && deposit) return poll();
     }
     chooseProduct = choose;
     $('returnHome').onclick = () => choose(enabledProduct);
@@ -550,48 +550,185 @@ $('send').onclick = async () => {
   }
 };
 
-async function loadOps(log, refresh = false) {
+let opsTab = 'overview', scope = 'all', lastOps, refreshOps;
+const duration = value => value >= 60 ? Math.floor(value/60)+'분 '+Math.round(value%60)+'초' : Math.round(value)+'초';
+const matchesScope = {
+  all: () => true,
+  failed: row => row.state==='failed',
+  diff: row => row.issues.some(v => /금리 차이|상단 기본과 표 약정의 차이/.test(v)),
+  docs: row => row.files.length<2 || row.issues.some(v=>v.includes('표제'))
+};
+function priority(row) {
+  return matchesScope.failed(row) ? 0 : matchesScope.diff(row) ? 1 : matchesScope.docs(row) ? 2 : 3;
+}
+function node(tag, value, className) {
+  const el = document.createElement(tag);
+  if (className) el.className = className;
+  el.textContent = value;
+  return el;
+}
+function renderQueue() {
+  if (!lastOps) return;
+  const rows = Object.values(lastOps.rows);
+  const query = searchKey($('opsQuery').value);
+  for (const button of $('totals').children) {
+    const name = button.dataset.scope;
+    button.setAttribute('aria-pressed',String(scope===name));
+    button.querySelector('b').textContent = rows.filter(matchesScope[name]).length;
+  }
+  const list = rows.filter(row=>matchesScope[scope](row) && searchKey(row.name+row.id).includes(query));
+  list.sort((a,b)=>priority(a)-priority(b));
+  text('queueLabel','상품별 조치 · '+list.length+'건');
+  text('noJobs',list.length ? '' : rows.length ? '해당 조건의 상품이 없습니다.' : '첫 점검 결과를 기다리고 있습니다.');
+  const entries = list.map(row => {
+    const line = node('div','','caseRow');
+    line.setAttribute('role','listitem');
+    const title = node('div','');
+    title.append(node('strong',row.name),node('small',row.id+' · 캡처 '+row.shots+'장'));
+    const detail = node('div','');
+    const issue = priority(row);
+    const badge = ['기술 실패','금리 차이','첨부 확인','조건 검토'][issue];
+    const reason = row.errors[0] || (issue===2 ? row.issues.find(v=>/링크|표제|후보/.test(v)) : row.issues[0]);
+    detail.append(node('span',row.state==='ok'?'완료':badge,'tag '+(issue===0?'fault':row.state==='ok'?'':'review')),
+      node('span',reason?.replace(/^금리 차이 · /,'') || '검토 항목 없음'));
+    detail.append(node('small',(issue===0 ? '최근 성공 '+(row.lastSuccess||'없음') : row.completed)+
+      ' · '+(row.held||0)+'건 확인 필요'));
+    const action = node('button',issue===0?'재시도':'원문 대조');
+    action.disabled = !chooseProduct || (issue===0 && !!lastOps.active && !lastOps.active.interrupted);
+    action.onclick = async () => {
+      if (issue===0) {
+        action.disabled = true;
+        try {
+          const response = await fetch('/api/deposits',{method:'POST',headers:{'X-Run':'1','X-Product':row.id}});
+          if (!response.ok) throw Error();
+          text('hint',row.name+' 재시도를 요청했습니다.');
+          await loadOps('overview',true);
+        } catch {
+          action.disabled = false;
+          text('hint','재시도 요청 실패 · 다른 점검이 실행 중인지 확인하세요.');
+        }
+        return;
+      }
+      ops.close();
+      await chooseProduct(row.id);
+      if (productId!==row.id || !desk) return;
+      selected = desk.items.find(item=>item.group==='거래 조건' && item.pending) || desk.items[0];
+      filter(category(selected));
+      $('evidence').open = true;
+      if (issue===2 && version?.shots.links) {
+        $('section').value = 'links';
+        showCapture();
+        if (version.unverified?.includes('terms')) {
+          $('documentType').value = 'terms';
+          showDocument();
+        }
+      }
+      $('evidence').querySelector('summary').focus();
+      $('evidence').scrollIntoView({block:'start'});
+    };
+    line.append(title,detail,action);
+    return line;
+  });
+  $('queue').replaceChildren(...entries);
+}
+function overview(data,refresh) {
+  const {scheduled,full,now,active:job} = data;
+  const today = now.slice(0,10);
+  const scheduledToday = scheduled?.started.startsWith(today);
+  const due = now.slice(11,16)>='04:00';
+  const next = new Date(today+'T04:00:00Z');
+  if (due) next.setUTCDate(next.getUTCDate()+1);
+  const daily = job?.trigger==='정기' && !job.interrupted ? '정기 실행 중' :
+    scheduledToday ? '오늘 '+scheduled.started.slice(11,16)+' '+scheduled.state : due ? '오늘 정기 기록 없음' : '오늘 실행 대기';
+  text('planned',data.schedule+' · '+daily+(data.schedule==='예약 활성'?' · 다음 '+next.toISOString().slice(5,10)+' 04:00':''));
+  if (job) {
+    const p = job.progress;
+    text('recent',job.trigger+' 점검 '+(job.interrupted?'중단':'중')+' · '+(p.step||'준비'));
+    const elapsed = Math.max(0,Math.floor(Date.now()/1000-job.start));
+    text('runtime',[p.name,p.detail,p.total ? p.done+' / '+p.total+'건 수집 · 남은 '+(p.total-p.done)+'건' : '',duration(elapsed)+' 경과'].filter(Boolean).join(' · '));
+  } else {
+    text('recent',full?'최근 전수 점검 '+full.state+' · '+full.trigger:'전수 점검 기록 없음');
+    text('runtime',full ? full.started+' ~ '+full.completed.slice(11)+' · '+duration(full.duration) : '예금 전체 점검을 실행하면 이곳에 표시됩니다.');
+  }
+  const last = data.history[0];
+  const issues = [...new Set([...(last?.errors||[]),...(full?.errors||[]),...(scheduledToday?scheduled.errors:[])])];
+  if (job?.interrupted) issues.unshift('점검 프로세스가 중단되었습니다. 실행 로그를 확인하세요.');
+  text('jobIssue',issues.join(' · '));
+  const rows = Object.values(data.rows);
+  const count = type=>rows.filter(r=>r.files.includes(type)).length;
+  text('coverage','상품별 최신 원문 · 캡처 '+rows.reduce((n,r)=>n+r.shots,0)+'장 · 설명서 '+count('description')+'건 · 특약 '+count('terms')+'건 · 비교용 번호 제외');
+  const changed = !refresh || lastOps?.history[0]?.id!==last?.id || lastOps?.active?.id!==job?.id;
+  lastOps = data;
+  if (changed) renderQueue();
+}
+async function loadOps(tab,refresh=false) {
   const request = ++opsRequest;
-  showingLog = log;
-  active('logs', log);
-  active('runs', !log);
-  $('log').hidden = !log;
-  $('history').hidden = log;
-  if (!refresh) text('hint', '불러오는 중…');
+  opsTab = tab;
+  for (const id of ['overview','runs','logs']) active(id,tab===id);
+  $('monitoring').hidden = tab!=='overview';
+  $('logTools').hidden = $('log').hidden = tab!=='logs';
+  $('history').hidden = tab!=='runs';
+  if (!refresh) text('hint','불러오는 중…');
   try {
-    const data = await read(log ? '/api/log' : '/api/history');
-    if (request !== opsRequest || !ops.open) return;
-    if (log) {
+    if (tab==='logs') {
+      $('logTools').hidden = legacy;
+      const primary = legacy || $('logSource').value==='desk';
+      const data = await read(primary?'/api/log':'/api/deposit-log');
+      if (request!==opsRequest || !ops.open) return;
       const panel = $('log');
-      const follow = !refresh || panel.scrollHeight - panel.scrollTop - panel.clientHeight < 30;
-      text('hint', state?.message || '실행 상태 확인 중');
-      text('log', data.join('\n') || '아직 기록된 로그가 없습니다.');
+      const follow = !refresh || panel.scrollHeight-panel.scrollTop-panel.clientHeight<30;
+      text('hint',primary?'다시 ON 정밀 점검':'예금 점검의 최근 실행 로그 · 최대 300줄');
+      text('log',data.join('\n')||'아직 기록된 로그가 없습니다.');
       if (follow) panel.scrollTop = panel.scrollHeight;
+      return;
+    }
+    const data = legacy ? {history:[]} : await read('/api/operations');
+    if (request!==opsRequest || !ops.open) return;
+    if (tab==='overview') {
+      text('hint','');
+      overview(data,refresh);
     } else {
-      $('records').replaceChildren(...data.map(r => {
+      const single = await read('/api/history');
+      if (request!==opsRequest || !ops.open) return;
+      const history = [...data.history,...single.map(r=>({
+        started:r.started.slice(0,19).replace('T',' '),duration:r.duration_ms/1000,
+        trigger:'정밀',selected:enabledProduct,total:1,failed:r.success?0:1,state:r.success?'완료':'실패',
+        id:'웹 '+r.id,errors:r.error?[r.error]:[],counts:'거래 '+(r.conditions??'—')+' · 필수 '+(r.notices??'—')+' · 재검토 '+(r.rechecks??'—')
+      }))].sort((a,b)=>b.started.localeCompare(a.started));
+      $('records').replaceChildren(...history.map(r=>{
         const row = document.createElement('tr');
-        if (!r.success) row.className = 'failed';
-        const counts = [r.conditions,r.notices,r.rechecks].map(n => n === null ? '—' : n+'건');
-        for (const value of [new Date(r.started).toLocaleString('ko-KR'),r.success?'성공':'실패',
-          (r.duration_ms/1000).toFixed(1)+'초',...counts,r.error||'—']) row.insertCell().textContent = value;
+        if (r.state.includes('실패')) row.className='failed';
+        for (const value of [r.started,r.trigger+' · '+(r.selected||'전체'),r.state,duration(r.duration),
+          r.total??'—',r.failed??'—',[r.id.slice(0,10),r.counts,...r.errors].filter(Boolean).join(' · ')])
+          row.insertCell().textContent = value;
         return row;
       }));
-      text('hint', data.length ? '최근 웹 점검 20회까지 표시합니다. 집계 전이거나 오류가 없는 칸은 —로 표시합니다.' : '아직 실행 이력이 없습니다.');
+      text('hint',history.length?'최근 예금 점검 30회와 다시 ON 정밀 점검 20회까지 표시합니다.':'아직 실행 이력이 없습니다.');
     }
   } catch {
-    if (request !== opsRequest) return;
-    $(log ? 'log' : 'records').replaceChildren();
-    text('hint', '불러오지 못했습니다. 새로고침으로 다시 시도하세요.');
+    if (request!==opsRequest) return;
+    $('monitoring').hidden = true;
+    $(tab==='logs'?'log':'records').replaceChildren();
+    text('hint','운영 정보를 불러오지 못했습니다. 새로고침으로 다시 시도하세요.');
   }
 }
 $('opsButton').onclick = () => {
   ops.showModal();
-  loadOps(true);
-  $('logs').focus();
+  $('overview').hidden = $('logTools').hidden = legacy;
+  const tab = legacy?'runs':'overview';
+  loadOps(tab);
+  $(tab).focus();
+  refreshOps = setInterval(()=>loadOps(opsTab,true),5000);
 };
-$('logs').onclick = () => loadOps(true);
-$('runs').onclick = () => loadOps(false);
-$('reload').onclick = () => loadOps(showingLog);
+ops.onclose = () => { clearInterval(refreshOps); ++opsRequest; };
+for (const tab of ['overview','logs','runs']) $(tab).onclick = () => loadOps(tab);
+$('logSource').onchange = () => loadOps('logs');
+$('reload').onclick = () => loadOps(opsTab);
+$('opsQuery').oninput = renderQueue;
+for (const button of $('totals').children) button.onclick = () => {
+  scope = button.dataset.scope;
+  renderQueue();
+};
 
 function display(s) {
   const prev = state;
@@ -604,7 +741,7 @@ function display(s) {
     (desk ? '직전 성공 결과를 표시합니다. ' : '') + '다시 점검하거나 RPA 담당자에게 문의하세요.' : '');
   text('warning', s.historyWarning);
   const stage = s.message.includes('UiPath') ? '공식 자료를 수집하고 있습니다.' : s.message;
-  if (ops.open && (s.running || prev?.running || prev?.inspection !== s.inspection)) loadOps(showingLog, true);
+  if (ops.open && (s.running || prev?.running || prev?.inspection !== s.inspection)) loadOps(opsTab, true);
   if (!desk) {
     label('run', s.running ? '점검 중…' : s.failed ? '다시 점검' : '점검 실행');
     text('progress', s.running ? stage : s.busy ? '다른 상품 점검 중' : '');
