@@ -6,13 +6,79 @@ const active = (id, value) => $(id).setAttribute('aria-pressed', String(value));
 const ops = $('ops'), mail = $('mail');
 let desk, state, selected, timer, generation = 0;
 let posting = false, requestError = false, online = false, showingLog = true, opsRequest = 0;
+const enabledProduct = '0000211861';
+let productId = enabledProduct;
 const reviews = () => desk.items.filter(item => item.pending);
-const blocked = () => !online || posting || state.running || state.failed || state.inspection !== desk.id;
+const blocked = () => productId !== enabledProduct || !online || posting || state.running || state.failed || state.inspection !== desk.id;
 
 async function read(path) {
   const response = await fetch(path);
   if (!response.ok) throw Error();
   return response.json();
+}
+function showProduct() {
+  const available = productId === enabledProduct;
+  $('intro').hidden = !available || !!desk;
+  $('desk').hidden = !available || !desk;
+  $('other').hidden = available;
+}
+async function loadProducts() {
+  const picker = $('product'), search = $('find');
+  try {
+    const products = await read('/api/products');
+    const byId = new Map(products.map(p => [p.id, p]));
+    if (!byId.has(enabledProduct) || byId.size !== products.length) throw Error();
+    const normalize = s => s.toLowerCase().replace(/\s/g, '');
+    function list() {
+      const query = normalize(search.value);
+      const groups = new Map();
+      let count = 0;
+      for (const product of products) {
+        if (!normalize(product.group + product.name + product.id).includes(query)) continue;
+        if (!groups.has(product.group)) {
+          const group = document.createElement('optgroup');
+          group.label = product.group;
+          groups.set(product.group, group);
+        }
+        const suffix = product.id === enabledProduct ? ' · 자동 점검' : '';
+        groups.get(product.group).append(new Option(product.name + suffix, product.id));
+        count++;
+      }
+      picker.replaceChildren(...groups.values());
+      picker.value = productId;
+      if (picker.selectedIndex < 0) {
+        const hint = new Option(count ? '검색 결과에서 선택하세요' : '검색 결과 없음', '');
+        hint.disabled = true;
+        picker.prepend(hint);
+        picker.value = '';
+      }
+      picker.disabled = !count;
+      text('count', (query ? '검색 ' : '전체 ') + count + '개');
+    }
+    function choose(id) {
+      const product = byId.get(id);
+      if (!product) return;
+      if (mail.open) mail.close();
+      productId = id;
+      search.value = '';
+      list();
+      if (id !== enabledProduct) {
+        text('category', product.group);
+        text('productName', product.name);
+        const source = product.group === '펀드' ? '펀드 운용보고서 및 설명서' : '금융상품몰';
+        const code = /^(?:\d{10}|[A-Z0-9]{12})$/.test(product.id) ? ' · ' + product.id : '';
+        text('reference', '경남은행 ' + source + code + ' · 2026.12.13 수집');
+      }
+      showProduct();
+    }
+    search.disabled = false;
+    search.oninput = list;
+    picker.onchange = () => choose(picker.value);
+    $('back').onclick = () => { choose(enabledProduct); picker.focus(); };
+    list();
+  } catch {
+    text('count', '상품 목록을 불러오지 못했습니다.');
+  }
 }
 function alertUser(value) {
   text('alert', value);
@@ -210,6 +276,7 @@ function renderMail() {
     m.error || notices[state.delivery] || (requestError ? '발송 요청을 확인하지 못했습니다. 현재 접수된 내역이 없습니다.' : normal));
 }
 $('notify').onclick = () => {
+  if (productId !== enabledProduct) return;
   const m = desk.mail;
   $('sender').hidden = $('from').hidden = !m.sender;
   text('sender', m.sender);
@@ -291,8 +358,7 @@ function display(s) {
   online = true;
   const disabled = s.running || posting || s.delivery === 'sending';
   $('run').disabled = $('rerun').disabled = disabled;
-  $('intro').hidden = !!desk;
-  $('desk').hidden = !desk;
+  showProduct();
   alertUser(s.failed && !s.running ? '점검에 실패했습니다. ' +
     (desk ? '직전 성공 결과를 표시합니다. ' : '') + '다시 점검하거나 RPA 담당자에게 문의하세요.' : '');
   text('warning', s.historyWarning);
@@ -349,6 +415,7 @@ async function poll() {
   }
 }
 $('run').onclick = $('rerun').onclick = async () => {
+  if (productId !== enabledProduct) return;
   $('run').disabled = $('rerun').disabled = $('notify').disabled = true;
   clearTimeout(timer);
   ++generation;
@@ -362,4 +429,5 @@ $('run').onclick = $('rerun').onclick = async () => {
   }
   await poll();
 };
+loadProducts();
 poll();

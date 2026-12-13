@@ -190,6 +190,8 @@ class Handler(BaseHTTPRequestHandler):
             return self.reply(403)
         if self.path == "/":
             return self.reply(200, (ROOT / "service/index.html").read_bytes(), "text/html; charset=utf-8")
+        if self.path == "/api/products":
+            return self.reply(200, (ROOT / "data/products.json").read_bytes())
         if self.path in ("/desk.css", "/desk.js"):
             mime = "text/css" if self.path.endswith(".css") else "text/javascript"
             return self.reply(200, (ROOT / "service" / self.path[1:]).read_bytes(), mime + "; charset=utf-8")

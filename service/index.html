@@ -31,6 +31,22 @@
 </header>
 <main class="wrap">
   <p id="alert" role="alert" hidden></p>
+  <div class="picker">
+    <label for="product">상품 선택</label>
+    <input type="search" id="find" placeholder="상품명·상품군 검색" aria-label="상품명 또는 상품군 검색" disabled>
+    <select id="product" disabled>
+      <option value="0000211861">경남은행 다시 ON 정기예금</option>
+    </select>
+    <span id="count" role="status"></span>
+  </div>
+  <section class="panel" id="other" aria-live="polite" hidden>
+    <p class="kicker" id="category"></p>
+    <h1 id="productName"></h1>
+    <p id="reference"></p>
+    <h2>자동 점검 자료 미등록</h2>
+    <p>이 상품은 목록에서 조회할 수 있습니다. 상품별 설명서와 점검 기준이 등록되면 원문 대조와 상담 문구를 확인할 수 있습니다.</p>
+    <button id="back">다시 ON 정기예금으로 돌아가기</button>
+  </section>
   <section class="panel" id="intro">
     <div>
       <p class="kicker">금융상품 설명서 점검</p>

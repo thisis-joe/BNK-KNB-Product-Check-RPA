@@ -35,6 +35,16 @@ header .wrap{min-height:68px;gap:18px}
 #opsButton:hover{background:#25425e}
 main{padding-block:22px}
 .panel,dialog{border:1px solid var(--line);background:white;border-radius:var(--radius);box-shadow:0 3px 9px #18324e05}
+.picker{display:flex;align-items:center;gap:10px;margin-bottom:17px;min-width:0}
+.picker label{font-weight:650}
+.picker input,.picker select{font:inherit;color:var(--ink);border:1px solid #cbd6e3;border-radius:9px;background:white;padding:8px 12px;min-width:0;height:44px}
+.picker input{width:210px}
+.picker select{flex:1;text-overflow:ellipsis}
+#count{color:var(--sub);font-size:13px}
+#other{padding:clamp(18px,4vw,44px)}
+#other h1{margin:6px 0}
+#other h2{font-size:19px;margin:24px 0 6px;padding-top:20px;border-top:1px solid var(--line)}
+#back{margin-top:20px;color:var(--blue)}
 #intro{max-width:970px;margin:clamp(16px,11vh,140px) auto 0;display:flex;align-items:center;justify-content:space-between;padding:clamp(24px,5vw,70px);gap:30px}
 .kicker{font-size:14px;color:var(--blue);font-weight:700}
 #intro h1{font-size:clamp(23px,3vw,33px);margin:10px 0 16px}
@@ -143,6 +153,10 @@ footer .row{justify-content:flex-end;flex-wrap:wrap}
   .switch{gap:2px;padding:0 4px}
   .switch button{flex:1;gap:4px;padding:3px;font-size:13px}
 
+  .picker{display:grid;grid-template-columns:auto 1fr auto;gap:7px}
+  .picker input{width:100%}
+  .picker select{grid-column:1/-1;width:100%;grid-row:2}
+  #count{grid-area:1/3}
   .layout{grid-template-columns:minmax(0,1fr);gap:16px}
   #list{max-height:220px}
   .toolbar{margin-bottom:16px}
