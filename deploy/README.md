@@ -3,7 +3,7 @@
 [점검 서비스](https://knb-rpa.thisis-joe.com/)는 개인 실습용이다. Cloudflare가 하위 도메인의 밑줄을 거부해 하이픈을 사용한다. 접근 정보와 운영 로그는 공유하거나 Git에 올리지 않는다.
 
 - Cloudflare의 `thorp` 터널에서 공개 호스트 하나를 `http://knb-rpa:8080`으로 보낸다. 기존 `thorp-cloudflared`가 `thorp-edge`에서 이름을 해석한다. 다른 서비스도 쓰는 터널과 네트워크는 유지한다.
-- Docker Desktop의 `knb-rpa`가 HTTPS 요청의 Basic 인증을 확인하고 화면 파일을 제공한다. 맥북에 포트를 게시하지 않는다. API와 보고서는 `host.docker.internal:18765`로 전달한다. 컨테이너 내부 8081은 루프백 상태 확인용이다.
+- Docker Desktop의 `knb-rpa`가 HTTPS로 로그인 없이 화면 파일을 제공한다. 맥북에 포트를 게시하지 않는다. API와 보고서는 `host.docker.internal:18765`로 전달한다. 컨테이너 내부 8081은 루프백 상태 확인용이다.
 - 로그인 사용자의 LaunchAgent가 `127.0.0.1:18765`에서 실행된다. 별도 키로 웹 컨테이너를 확인하고 원래 Origin과 X-Run을 검사한다. Apple Vision, PDFKit, Foundation Models, Swift, Chrome과 .NET 워크플로는 macOS에서 실행한다.
 - 맥북의 사용자 로그인과 Docker Desktop, 인터넷 연결이 필요하다. 잠자기나 로그아웃 중에는 중단될 수 있다. 별도 SMTP 설정은 없다.
 
@@ -21,7 +21,7 @@ launchctl bootstrap "gui/$(id -u)" ~/Library/LaunchAgents/local.joseph.knb-rpa.p
 docker compose --env-file compose.env -f app/deploy/compose.yaml up -d --force-recreate
 ```
 
-계정은 `joseph`이고 생성한 암호는 맥북의 `~/.local/knb-rpa/private/password`에 있다. 비밀번호와 프록시 키는 기존 파일이 있으면 유지한다. 암호 교체 시 점검이 끝난 후 해당 password 파일만 새 무작위 값으로 바꾸고 prepare.py를 다시 실행한 뒤 웹 컨테이너를 재생성한다. 별도 보관한 로그인 암호 사본도 갱신한다.
+공개 주소를 아는 누구나 점검 실행, 이력·로그 조회, 보고서와 원문 다운로드가 가능하다. 모든 방문자가 같은 점검 상태를 공유한다. 개인정보와 메일 발송 설정은 공개 환경에 두지 않는다. `private/proxy.key`는 웹 컨테이너와 실행기 간 통신에만 사용하며 재설치 시 유지한다.
 
 업데이트 전 실행 중인 점검과 전송이 없는지 확인한다. `app/.local`을 보존하고 변경한 소스만 교체한다. 실행기 코드만 변경했다면 bootstrap 대신 `launchctl kickstart -k "gui/$(id -u)/local.joseph.knb-rpa"`로 재시작한다. plist를 변경했다면 기존 에이전트를 bootout한 뒤 bootstrap한다. 웹 파일과 설정은 개별 마운트하므로 교체한 뒤 위 Compose 명령으로 재생성한다. 자동 배포는 설정하지 않았다.
 
@@ -32,10 +32,10 @@ docker --context desktop-linux ps --filter name=knb-rpa
 docker --context desktop-linux exec knb-rpa nginx -t
 launchctl print "gui/$(id -u)/local.joseph.knb-rpa"
 curl -sS -o /dev/null -w '%{http_code}\n' https://knb-rpa.thisis-joe.com/
-curl -fsS -u joseph https://knb-rpa.thisis-joe.com/api/status
+curl -fsS https://knb-rpa.thisis-joe.com/api/status
 ```
 
-인증 전 401, 인증 후 200과 점검 상태가 정상이다. 웹 로그는 `docker --context desktop-linux logs --tail 30 knb-rpa`, 실행기 로그는 `~/.local/knb-rpa/runner.log`에서 확인한다.
+두 요청 모두 로그인 없이 HTTP 200을 반환해야 한다. 웹 로그는 `docker --context desktop-linux logs --tail 30 knb-rpa`, 실행기 로그는 `~/.local/knb-rpa/runner.log`에서 확인한다.
 
 예금 결과는 `app/.local/deposits`, 단건 이력과 원문은 `app/.local/history/18765`에 누적한다. 정기 점검 예약은 맥 미니에 남아 있으며 맥북과 자동 동기화하지 않는다. 최초 배포 때 2026-12-13 예금 62건과 이력을 복사했다. 단건 실행 직후의 상담 화면과 보고서는 메모리에 있어 실행기 재시작 후 다시 점검해야 한다.
 
