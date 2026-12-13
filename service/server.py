@@ -262,7 +262,7 @@ class Handler(BaseHTTPRequestHandler):
             if not original:
                 return self.reply(404)
             return self.reply(200, original[0], 'application/pdf', filename=original[1])
-        match = re.fullmatch(r'/evidence/([a-f0-9]{32})/(\d{10}-(?:top|info|rates|links|history|full)\.png|\d{1,30}-\d{1,2}\.jpg)',self.path)
+        match = re.fullmatch(r'/evidence/([a-f0-9]{32})/(\d{10}-(?:top|info|rates|maturity|early|links|history|full)\.png|\d{1,30}-\d{1,2}\.jpg)',self.path)
         if match:
             file = batch.STORE/match[1]/match[2]
             if file.is_file():

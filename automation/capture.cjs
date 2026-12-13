@@ -91,6 +91,21 @@ async function capture(browser, dir, id, primary, documents, deposit) {
       },section);
       await shot(name,panel);
       if (deposit || name === 'rates' || name === 'history') result[name] = await panel.innerText();
+      // Preserve the applied-rate table above. These optional tabs contain separate rules.
+      if (name === 'rates') {
+        for (const [tab, key] of [['D2','maturity'], ['D3','early']]) {
+          const button = panel.locator('[data-irt-tab="'+tab+'"]');
+          const details = panel.locator('[data-irt-tabPanel="'+tab+'"]');
+          if (!await button.isVisible() || !await details.count()) continue;
+          try {
+            await button.click({timeout:2500});
+            await details.waitFor({state:'visible', timeout:2500});
+            if ((await details.innerText()).trim()) await shot(key,panel);
+          } catch (error) {
+            console.warn(id, key, '추가 금리 탭 캡처 미확인',error.name);
+          }
+        }
+      }
     }
     const links = await page.locator('main #sect3 a').evaluateAll(nodes =>
       nodes.map(a => ({name:a.textContent,action:a.getAttribute('onclick')})));
