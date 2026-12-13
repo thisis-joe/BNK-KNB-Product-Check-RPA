@@ -1,0 +1,13 @@
+{
+  "name": "CreditFlow",
+  "projectId": "8f81bf6c-eade-4fe7-8b95-4b9d3ee92dbf",
+  "description": "기업여신 신청대장과 서류 접수대장 대조",
+  "main": "Main.xaml",
+  "dependencies": {},
+  "schemaVersion": "4.0",
+  "projectVersion": "1.0.0",
+  "designOptions": { "projectProfile": "Development", "outputType": "Process", "modernBehavior": true },
+  "expressionLanguage": "VisualBasic",
+  "entryPoints": [{"filePath": "Main.xaml", "uniqueId": "ea5f6157-2def-4f24-b27b-4f4c28d38d5e", "input": [], "output": []}],
+  "targetFramework": "Portable"
+}
