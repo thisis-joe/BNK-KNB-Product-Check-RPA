@@ -53,16 +53,35 @@ th,td{padding:9px 3px}
 </div>
 </header>
 <main>
-<p><small>2026-12-13　/　BNK경남은행 다시 ON 정기예금</small></p>
-<h1><span lang="ko">정기예금 설명서에서 무엇을 확인할까?</span><span lang="en">Which items need a manual check?</span></h1>
-<p><span lang="ko">DisclosureCheck는 은행 홈페이지와 상품설명서의 거래 조건을 비교합니다. 설명서에서 안내 문구를 찾아 담당자가 먼저 확인할 항목을 모읍니다.</span><span lang="en">DisclosureCheck compares the terms on the bank website with the terms in the product PDF. It finds disclosure text in the PDF. It lists the items that you must check first.</span></p>
-<p><span lang="ko">이 macOS 실습은 한 상품의 홈페이지 구조와 2026년 8월 6일자 설명서 4쪽에 맞춰져 있습니다.</span><span lang="en">This macOS example uses one product and a specific web page layout. The PDF has four pages. Its date is 6 August 2026.</span></p>
+<p><small>BNK경남은행 다시 ON 정기예금　/　<span lang="ko">macOS 자동화 실습</span><span lang="en">Automation example for macOS</span></small></p>
+<h1><span lang="ko">은행 홈페이지와 예금 설명서를 대조하는 도구</span><span lang="en">A tool to compare a bank website with a deposit brochure</span></h1>
+<p><span lang="ko">예금 상품 담당자는 홈페이지와 설명서에 가입 조건과 금리가 일관되게 적혀 있는지 확인해야 합니다. DisclosureCheck는 담당자가 두 문서를 오가며 숫자와 근거 문구를 찾는 시간을 줄이기 위해 이 작업을 자동화합니다.</span><span lang="en">DisclosureCheck helps bank staff check product information. Its purpose is to reduce the time they spend finding and comparing terms in two documents.</span></p>
+<p><span lang="ko">프로그램이 은행 홈페이지와 상품설명서 PDF를 직접 받아 가입 조건과 금리를 비교합니다. 설명서에서 예금자보호나 중도해지 같은 안내 문구도 찾습니다. 담당자는 재검토 목록에서 항목을 골라 원문을 확인할 수 있습니다.</span><span lang="en">The program gets the product page and the PDF from the bank. It compares deposit terms and interest rates. It also finds text about deposit protection and early closure. You can select an item for review and read the source text.</span></p>
+<aside><b><span lang="ko">예를 들어, 두 문서의 최고금리가 다르면 어떻게 할까요?</span><span lang="en">What if the maximum rates are different?</span></b>
+<p><span lang="ko">저장된 사례에서 홈페이지는 3.45%, 설명서 1쪽은 3.60%였습니다. 프로그램은 두 값을 나란히 보여 주고 ‘최고금리’를 재검토 목록에 넣었습니다.</span><span lang="en">In the saved example, the website showed 3.45%. Page 1 of the PDF showed 3.60%. The program showed both values and added the maximum rate to the review list.</span></p>
+<span lang="ko">담당자는 두 금리가 같은 날짜와 우대 조건에 적용되는지 확인한 뒤 안내 문구를 수정할지 판단합니다.</span><span lang="en">Check the dates and the bonus conditions for each rate. Then decide if the text needs a change.</span></aside>
+<p><b><span lang="ko">현재 지원 범위</span><span lang="en">Scope</span></b>　<span lang="ko">경남은행 ‘다시 ON 정기예금’ 한 상품과 2026년 8월 6일자 설명서 4쪽을 대상으로 합니다. 사용자가 다른 상품이나 PDF를 선택하는 기능은 없습니다.</span><span lang="en">This example supports one product and its four-page PDF dated 6 August 2026. You cannot select a different product or upload another PDF.</span></p>
+<section id="use">
+<h2><span lang="ko">담당자는 이렇게 사용합니다</span><span lang="en">How to use the tool</span></h2>
+<p><span lang="ko">아래 단계는 로컬 점검 서비스에서 진행합니다. 이 안내서에서는 저장된 사례를 바로 읽을 수 있습니다.</span><span lang="en">Use the local service for these steps. You can read the saved example in this guide.</span></p>
+<ol>
+<li><b><span lang="ko">점검을 시작합니다.</span><span lang="en">Start a check.</span></b> <span lang="ko">서비스에서 ‘점검 실행’을 누릅니다. 이미 결과가 있으면 ‘다시 점검’을 누릅니다. 프로그램이 자료를 수집하므로 파일을 준비할 필요가 없습니다.</span><span lang="en">Select “점검 실행” for the first run. For another run, select “다시 점검”. The program gets the files for you.</span></li>
+<li><b><span lang="ko">확인할 항목을 좁힙니다.</span><span lang="en">Find items for review.</span></b> <span lang="ko">‘최근 완료’ 시각을 확인하고 ‘검토 필요’를 선택합니다. 재실행이 실패해도 이전 성공 결과가 화면에 남습니다.</span><span lang="en">Check the time next to “최근 완료”. Select “검토 필요”. If a new run fails, the screen keeps the last successful result.</span></li>
+<li><b><span lang="ko">근거를 읽습니다.</span><span lang="en">Read the evidence.</span></b> <span lang="ko">금리 행을 선택하면 홈페이지와 설명서 발췌가 보입니다. ‘중도해지 산식’을 선택하면 본문과 이미지 인식 결과를 비교하고 설명서 원본을 확대해 볼 수 있습니다.</span><span lang="en">Select a rate to see extracts from both sources. Select “중도해지 산식” to compare the PDF text with the text from the image. Enlarge the page to check the formula.</span></li>
+<li><b><span lang="ko">검토 자료를 저장합니다.</span><span lang="en">Save the results.</span></b> <span lang="ko">후속 확인 목록은 ‘재검토 CSV’로, 출처와 발췌가 포함된 전체 결과는 ‘통합 보고서 MD’로 내려받습니다. ‘실행 이력’에서 최근 20회의 성공 여부와 건수를 확인할 수 있습니다.</span><span lang="en">Download “재검토 CSV” for the list of items to check. Download “통합 보고서 MD” for the report with sources and extracts. Select “실행 이력” for the status and counts of the last 20 web runs.</span></li>
+</ol>
+<p><a href="http://127.0.0.1:8765/"><span lang="ko">로컬 점검 서비스 열기</span><span lang="en">Open the local service</span> ↗</a> · <a href="#run"><span lang="ko">실행 환경 준비</span><span lang="en">Set up the service</span></a></p>
+</section>
+<section id="example">
+<h2><span lang="ko">실행 사례에서 확인할 수 있는 것</span><span lang="en">What the saved run shows</span></h2>
+<p><span lang="ko">2026년 12월 13일 점검에서 담당자가 먼저 볼 항목은 전체 17건 중 6건이었습니다. 금리 4건과 이미지에서 문구를 찾지 못한 안내 2건입니다.</span><span lang="en">On 13 December 2026, six of the 17 items needed review. These included four rates and two items that the image search missed.</span></p>
 <div class="monitor">
 <div><b>7</b><span lang="ko">거래 조건</span><span lang="en">Terms</span></div>
 <div><b>10</b><span lang="ko">안내 항목</span><span lang="en">Disclosures</span></div>
 <div><b>6</b><span lang="ko">재검토 대상</span><span lang="en">Manual checks</span></div>
 </div>
 <nav><a href="#terms">01 <span lang="ko">조건 비교</span><span lang="en">Terms</span></a><a href="#text">02 <span lang="ko">안내 검색</span><span lang="en">Text search</span></a><a href="#flow">03 <span lang="ko">처리 순서</span><span lang="en">Workflow</span></a><a href="#run">04 <span lang="ko">실행</span><span lang="en">Run</span></a></nav>
+</section>
 <section id="terms">
 <h2>01　<span lang="ko">금리 4건을 모두 확인하는 이유</span><span lang="en">Why check all four rates?</span></h2>
 <p><span lang="ko">홈페이지 금리표 조회일은 2026년 12월 13일입니다. 설명서 작성일과 다르고 홈페이지 상단 금리의 적용일은 알 수 없습니다. 아래 수치는 실행 당시의 기록입니다.</span><span lang="en">The website rate table shows a query date of 13 December 2026. The PDF has an earlier date. The start date for the rate at the top of the page is unknown. These values come from the saved run.</span></p>
@@ -114,7 +133,11 @@ th,td{padding:9px 3px}
 <h2>04　<span lang="ko">결과 확인과 실행 방법</span><span lang="en">How to check the results and run the project</span></h2>
 <p><span lang="ko">저장된 실행 로그에서 비교값과 검색 결과를 확인할 수 있습니다. 직접 실행하려면 macOS 26, Swift 개발 도구, .NET 8 SDK와 인터넷 연결이 필요합니다.</span><span lang="en">The saved log shows the values and search results. A new run requires macOS 26, Swift development tools, the .NET 8 SDK and internet access.</span></p>
 <a href="../evidence/run.txt"><span lang="ko">저장된 실행 로그 열기</span><span lang="en">Open the saved log</span> ↗</a>
-<h3><span lang="ko">새로 실행하기</span><span lang="en">Start a new run</span></h3>
+<h3><span lang="ko">웹 화면에서 점검하기</span><span lang="en">Use the web interface</span></h3>
+<p><span lang="ko">서비스가 실행 중이면 위의 로컬 점검 서비스 링크를 사용하세요. 처음 시작할 때는 Python 3를 추가로 준비하고 프로젝트 루트에서 다음 명령을 실행하세요.</span><span lang="en">If the service is running, use the link above. For the first start, install Python 3. Run this command in the project directory.</span></p>
+<pre>python3 service/server.py</pre>
+<a href="#use"><span lang="ko">웹 화면 사용 순서로 돌아가기</span><span lang="en">Return to the instructions</span></a>
+<h3><span lang="ko">명령줄에서 직접 점검하기</span><span lang="en">Run a check from the command line</span></h3>
 <p><span lang="ko">새 실행은 기존 결과 파일을 교체합니다. 프로젝트 루트에서 한 번에 한 작업만 실행하세요.</span><span lang="en">A new run replaces the output files. Run only one job at a time from the project directory.</span></p>
 <pre>export PATH="$HOME/.dotnet:$PATH"
 dotnet run --project tests/Verify.csproj -- --run</pre>
