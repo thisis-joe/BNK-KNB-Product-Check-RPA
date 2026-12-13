@@ -1,10 +1,12 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<Activity xmlns="http://schemas.microsoft.com/netfx/2009/xaml/activities" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" xmlns:proc="clr-namespace:System.Diagnostics;assembly=System.Diagnostics.Process" xmlns:s="clr-namespace:System;assembly=System.Private.CoreLib" xmlns:scg="clr-namespace:System.Collections.Generic;assembly=System.Private.CoreLib" xmlns:st="clr-namespace:System.Text;assembly=System.Private.CoreLib" xmlns:io="clr-namespace:System.IO;assembly=System.Private.CoreLib" x:Class="Main">
+<Activity xmlns="http://schemas.microsoft.com/netfx/2009/xaml/activities" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" xmlns:proc="clr-namespace:System.Diagnostics;assembly=System.Diagnostics.Process" xmlns:s="clr-namespace:System;assembly=System.Private.CoreLib" xmlns:scg="clr-namespace:System.Collections.Generic;assembly=System.Private.CoreLib" xmlns:st="clr-namespace:System.Text;assembly=System.Private.CoreLib" xmlns:io="clr-namespace:System.IO;assembly=System.Private.CoreLib" xmlns:rx="clr-namespace:System.Text.RegularExpressions;assembly=System.Text.RegularExpressions" xmlns:local="clr-namespace:Disclosure;assembly=Verify" x:Class="Main">
   <TextExpression.NamespacesForImplementation>
     <scg:List x:TypeArguments="x:String">
       <x:String>System</x:String>
       <x:String>System.IO</x:String>
       <x:String>System.Linq</x:String>
+      <x:String>System.Text.RegularExpressions</x:String>
+      <x:String>Disclosure</x:String>
     </scg:List>
   </TextExpression.NamespacesForImplementation>
   <TextExpression.ReferencesForImplementation>
@@ -13,6 +15,7 @@
       <AssemblyReference>System.Diagnostics.Process</AssemblyReference>
       <AssemblyReference>System.ComponentModel.Primitives</AssemblyReference>
       <AssemblyReference>System.Runtime</AssemblyReference>
+      <AssemblyReference>Verify</AssemblyReference>
       <AssemblyReference>System.Linq</AssemblyReference>
       <AssemblyReference>System.Collections</AssemblyReference>
       <AssemblyReference>System.Text.RegularExpressions</AssemblyReference>
@@ -53,16 +56,244 @@
     <If DisplayName="OCR 오류 확인" Condition="[helper.ExitCode &lt;&gt; 0]">
       <If.Then><Throw Exception="[New System.IO.IOException(&quot;OCR 실행 실패&quot;)]"/></If.Then>
     </If>
-    <Assign DisplayName="홈페이지와 PDF 거래 조건 비교">
-      <Assign.To><OutArgument x:TypeArguments="proc:Process">[helper]</OutArgument></Assign.To>
-      <Assign.Value><InArgument x:TypeArguments="proc:Process">[System.Diagnostics.Process.Start("/usr/bin/swift", "Compare.swift")]</InArgument></Assign.Value>
-    </Assign>
-    <InvokeMethod DisplayName="Compare 종료 대기" MethodName="WaitForExit">
-      <InvokeMethod.TargetObject><InArgument x:TypeArguments="proc:Process">[helper]</InArgument></InvokeMethod.TargetObject>
-    </InvokeMethod>
-    <If DisplayName="Compare 오류 확인" Condition="[helper.ExitCode &lt;&gt; 0]">
-      <If.Then><Throw Exception="[New System.IO.IOException(&quot;Compare 실행 실패&quot;)]"/></If.Then>
-    </If>
+    <Sequence DisplayName="홈페이지와 PDF 거래 조건 비교">
+      <Sequence.Variables>
+        <Variable x:TypeArguments="x:String" Name="webText"/>
+        <Variable x:TypeArguments="x:String" Name="pdfText"/>
+        <Variable x:TypeArguments="x:String" Name="rateDate"/>
+        <Variable x:TypeArguments="x:String" Name="edition"/>
+        <Variable x:TypeArguments="x:String" Name="amountPattern"/>
+        <Variable x:TypeArguments="s:String[]" Name="amounts"/>
+        <Variable x:TypeArguments="local:ComparisonTable" Name="results"/>
+        <Variable x:TypeArguments="rx:Match" Name="termHit"/>
+        <Variable x:TypeArguments="rx:Match" Name="durationHit"/>
+        <Variable x:TypeArguments="rx:Match" Name="limitsHit"/>
+        <Variable x:TypeArguments="rx:Match" Name="boundsHit"/>
+        <Variable x:TypeArguments="rx:Match" Name="summaryHit"/>
+        <Variable x:TypeArguments="rx:Match" Name="maximumHit"/>
+        <Variable x:TypeArguments="rx:Match" Name="tableHit"/>
+        <Variable x:TypeArguments="rx:Match" Name="baseHit"/>
+        <Variable x:TypeArguments="rx:Match" Name="topHit"/>
+        <Variable x:TypeArguments="rx:Match" Name="bonusHit"/>
+        <Variable x:TypeArguments="rx:Match" Name="extraHit"/>
+      </Sequence.Variables>
+      <Assign DisplayName="상품 제목부터 약관 전까지 선택">
+        <Assign.To><OutArgument x:TypeArguments="x:String">[webText]</OutArgument></Assign.To>
+        <Assign.Value><InArgument x:TypeArguments="x:String">[Regex.Match(File.ReadAllText("data/home.html"), "(?s)&lt;h2 class=""lead""&gt;경남은행 다시 ON 정기예금&lt;/h2&gt;(.*?)약관 및 상품설명서").Groups(1).Value]</InArgument></Assign.Value>
+      </Assign>
+      <Assign DisplayName="PDF 1쪽 원문 읽기">
+        <Assign.To><OutArgument x:TypeArguments="x:String">[pdfText]</OutArgument></Assign.To>
+        <Assign.Value><InArgument x:TypeArguments="x:String">[File.ReadAllText("data/first-page.txt")]</InArgument></Assign.Value>
+      </Assign>
+      <If DisplayName="상품 원문 확인" Condition='[webText = "" OrElse Not pdfText.Contains("다시 ON")]'>
+        <If.Then><Throw Exception='[New IOException("홈페이지 또는 설명서 1쪽 상품 확인 실패")]'/></If.Then>
+      </If>
+      <Assign DisplayName="HTML 주석과 태그 제거">
+        <Assign.To><OutArgument x:TypeArguments="x:String">[webText]</OutArgument></Assign.To>
+        <Assign.Value><InArgument x:TypeArguments="x:String">[Regex.Replace(webText, "(?s)&lt;!--.*?--&gt;|&lt;[^&gt;]*&gt;|&amp;nbsp;|\s", "")]</InArgument></Assign.Value>
+      </Assign>
+      <Assign DisplayName="설명서 공백 제거">
+        <Assign.To><OutArgument x:TypeArguments="x:String">[pdfText]</OutArgument></Assign.To>
+        <Assign.Value><InArgument x:TypeArguments="x:String">[Regex.Replace(pdfText, "\s", "")]</InArgument></Assign.Value>
+      </Assign>
+      <Assign DisplayName="금리표 조회일">
+        <Assign.To><OutArgument x:TypeArguments="x:String">[rateDate]</OutArgument></Assign.To>
+        <Assign.Value><InArgument x:TypeArguments="x:String">[Regex.Match(webText, "금리조회일자:(\d{4}-\d\d-\d\d)\(세전,%\)").Groups(1).Value]</InArgument></Assign.Value>
+      </Assign>
+      <Assign DisplayName="설명서 작성일">
+        <Assign.To><OutArgument x:TypeArguments="x:String">[edition]</OutArgument></Assign.To>
+        <Assign.Value><InArgument x:TypeArguments="x:String">[Regex.Match(pdfText, "상품설명서\((\d{4}\.\d\d\.\d\d)\)").Groups(1).Value]</InArgument></Assign.Value>
+      </Assign>
+      <Assign DisplayName="홈페이지 가입기간">
+        <Assign.To><OutArgument x:TypeArguments="rx:Match">[termHit]</OutArgument></Assign.To>
+        <Assign.Value><InArgument x:TypeArguments="rx:Match">[Regex.Match(webText, "가입기간(\d+)개월가입방법")]</InArgument></Assign.Value>
+      </Assign>
+      <Assign DisplayName="설명서 가입기간">
+        <Assign.To><OutArgument x:TypeArguments="rx:Match">[durationHit]</OutArgument></Assign.To>
+        <Assign.Value><InArgument x:TypeArguments="rx:Match">[Regex.Match(pdfText, "가입기간(\d+)개월가입채널")]</InArgument></Assign.Value>
+      </Assign>
+      <Assign DisplayName="가입금액 범위 패턴">
+        <Assign.To><OutArgument x:TypeArguments="x:String">[amountPattern]</OutArgument></Assign.To>
+        <Assign.Value><InArgument x:TypeArguments="x:String">["가입금액(?:최소|최저)([\d,]+(?:백만|만|억)?원)이상,?최대([\d,]+(?:백만|만|억)?원)이하"]</InArgument></Assign.Value>
+      </Assign>
+      <Assign DisplayName="홈페이지 금액">
+        <Assign.To><OutArgument x:TypeArguments="rx:Match">[limitsHit]</OutArgument></Assign.To>
+        <Assign.Value><InArgument x:TypeArguments="rx:Match">[Regex.Match(webText, amountPattern)]</InArgument></Assign.Value>
+      </Assign>
+      <Assign DisplayName="설명서 금액">
+        <Assign.To><OutArgument x:TypeArguments="rx:Match">[boundsHit]</OutArgument></Assign.To>
+        <Assign.Value><InArgument x:TypeArguments="rx:Match">[Regex.Match(pdfText, amountPattern)]</InArgument></Assign.Value>
+      </Assign>
+      <Assign DisplayName="상단 기본금리">
+        <Assign.To><OutArgument x:TypeArguments="rx:Match">[summaryHit]</OutArgument></Assign.To>
+        <Assign.Value><InArgument x:TypeArguments="rx:Match">[Regex.Match(webText, "기본(\d+(?:\.\d+)?)%\(세전,(\d+)개월\)")]</InArgument></Assign.Value>
+      </Assign>
+      <Assign DisplayName="상단 최고금리">
+        <Assign.To><OutArgument x:TypeArguments="rx:Match">[maximumHit]</OutArgument></Assign.To>
+        <Assign.Value><InArgument x:TypeArguments="rx:Match">[Regex.Match(webText, "\(세전,(\d+)개월\)연최고(\d+(?:\.\d+)?)%")]</InArgument></Assign.Value>
+      </Assign>
+      <Assign DisplayName="만기지급식 약정금리">
+        <Assign.To><OutArgument x:TypeArguments="rx:Match">[tableHit]</OutArgument></Assign.To>
+        <Assign.Value><InArgument x:TypeArguments="rx:Match">[Regex.Match(webText, "약정금리\[만기지급식\](\d+)개월(\d+(?:\.\d+)?)%")]</InArgument></Assign.Value>
+      </Assign>
+      <Assign DisplayName="설명서 기본이율">
+        <Assign.To><OutArgument x:TypeArguments="rx:Match">[baseHit]</OutArgument></Assign.To>
+        <Assign.Value><InArgument x:TypeArguments="rx:Match">[Regex.Match(pdfText, "기본이율\(연%,세전\)(\d+)개월연(\d+(?:\.\d+)?)%")]</InArgument></Assign.Value>
+      </Assign>
+      <Assign DisplayName="설명서 최고이율">
+        <Assign.To><OutArgument x:TypeArguments="rx:Match">[topHit]</OutArgument></Assign.To>
+        <Assign.Value><InArgument x:TypeArguments="rx:Match">[Regex.Match(pdfText, "최고이율최고연(\d+(?:\.\d+)?)%\((\d+)개월기준,우대이율모두포함\)\(연%,세전\)")]</InArgument></Assign.Value>
+      </Assign>
+      <Assign DisplayName="홈페이지 우대조건">
+        <Assign.To><OutArgument x:TypeArguments="rx:Match">[bonusHit]</OutArgument></Assign.To>
+        <Assign.Value><InArgument x:TypeArguments="rx:Match">[Regex.Match(webText, "거래감사특별금리(\d+(?:\.\d+)?)%■중도해지시우대이율은제공되지않습니다")]</InArgument></Assign.Value>
+      </Assign>
+      <Assign DisplayName="설명서 우대조건">
+        <Assign.To><OutArgument x:TypeArguments="rx:Match">[extraHit]</OutArgument></Assign.To>
+        <Assign.Value><InArgument x:TypeArguments="rx:Match">[Regex.Match(pdfText, "거래감사특별금리」로가입고객전원에게(\d+(?:\.\d+)?)%를제공합니다\.※이예금을중도해지하는경우우대이율은제공하지않습니다")]</InArgument></Assign.Value>
+      </Assign>
+      <Assign DisplayName="홈페이지와 설명서 순으로 최소 및 최대 금액 수집">
+        <Assign.To><OutArgument x:TypeArguments="s:String[]">[amounts]</OutArgument></Assign.To>
+        <Assign.Value><InArgument x:TypeArguments="s:String[]">[New String() {limitsHit.Groups(1).Value, boundsHit.Groups(1).Value, limitsHit.Groups(2).Value, boundsHit.Groups(2).Value}]</InArgument></Assign.Value>
+      </Assign>
+      <ForEach x:TypeArguments="x:Int32" DisplayName="각 금액을 원 단위로 환산" Values="[Enumerable.Range(0, amounts.Length)]">
+        <ActivityAction x:TypeArguments="x:Int32">
+          <ActivityAction.Argument><DelegateInArgument x:TypeArguments="x:Int32" Name="idx"/></ActivityAction.Argument>
+          <Sequence>
+            <Sequence.Variables>
+              <Variable x:TypeArguments="x:String" Name="raw"/>
+              <Variable x:TypeArguments="x:Int64" Name="scale"/>
+              <Variable x:TypeArguments="x:Int64" Name="digits"/>
+            </Sequence.Variables>
+            <Assign DisplayName="금액 원문">
+              <Assign.To><OutArgument x:TypeArguments="x:String">[raw]</OutArgument></Assign.To>
+              <Assign.Value><InArgument x:TypeArguments="x:String">[amounts(idx)]</InArgument></Assign.Value>
+            </Assign>
+            <Assign DisplayName="억·백만·만·원 배수 선택">
+              <Assign.To><OutArgument x:TypeArguments="x:Int64">[scale]</OutArgument></Assign.To>
+              <Assign.Value><InArgument x:TypeArguments="x:Int64">[If(raw.EndsWith("억원"), 100000000L, If(raw.EndsWith("백만원"), 1000000L, If(raw.EndsWith("만원"), 10000L, 1L)))]</InArgument></Assign.Value>
+            </Assign>
+            <Assign DisplayName="쉼표와 단위 제거">
+              <Assign.To><OutArgument x:TypeArguments="x:Int64">[digits]</OutArgument></Assign.To>
+              <Assign.Value><InArgument x:TypeArguments="x:Int64">[ComparisonTable.ReadInteger(Regex.Match(raw, "^[\d,]+").Value.Replace(",", ""))]</InArgument></Assign.Value>
+            </Assign>
+            <Assign DisplayName="숫자 누락 및 정수 범위 초과 시 빈 값">
+              <Assign.To><OutArgument x:TypeArguments="x:String">[amounts(idx)]</OutArgument></Assign.To>
+              <Assign.Value><InArgument x:TypeArguments="x:String">[If(digits &lt; 0 OrElse digits &gt; Long.MaxValue \ scale, "", (digits * scale).ToString() &amp; "원")]</InArgument></Assign.Value>
+            </Assign>
+          </Sequence>
+        </ActivityAction>
+      </ForEach>
+      <Assign DisplayName="비교 결과 초기화">
+        <Assign.To><OutArgument x:TypeArguments="local:ComparisonTable">[results]</OutArgument></Assign.To>
+        <Assign.Value><InArgument x:TypeArguments="local:ComparisonTable">[New ComparisonTable()]</InArgument></Assign.Value>
+      </Assign>
+      <ForEach x:TypeArguments="local:ComparisonInput" DisplayName="가입기간·금액 2건·금리 4건 대조"
+               Values='[New ComparisonInput() {
+                 New ComparisonInput("가입기간",termHit.Groups(1).Value,durationHit.Groups(1).Value,termHit.Groups(0).Value,durationHit.Groups(0).Value,"개월","개월"),
+                 New ComparisonInput("최소 가입금액",amounts(0),amounts(1),limitsHit.Groups(0).Value,boundsHit.Groups(0).Value,"이상"),
+                 New ComparisonInput("최대 가입금액",amounts(2),amounts(3),limitsHit.Groups(0).Value,boundsHit.Groups(0).Value,"이하"),
+                 New ComparisonInput("기본금리 · 상단",summaryHit.Groups(1).Value,baseHit.Groups(2).Value,summaryHit.Groups(0).Value,baseHit.Groups(0).Value,"세전 · 신규일 고시 기준","%",summaryHit.Groups(2).Value,baseHit.Groups(1).Value),
+                 New ComparisonInput("약정금리 · 표",If(rateDate = "", "", tableHit.Groups(2).Value),baseHit.Groups(2).Value,tableHit.Groups(0).Value,baseHit.Groups(0).Value,"만기지급식과 기본이율 참고 대조","%",tableHit.Groups(1).Value,baseHit.Groups(1).Value),
+                 New ComparisonInput("최고금리",maximumHit.Groups(2).Value,topHit.Groups(1).Value,maximumHit.Groups(0).Value,topHit.Groups(0).Value,"세전 · PDF 우대 모두 포함","%",maximumHit.Groups(1).Value,topHit.Groups(2).Value),
+                 New ComparisonInput("우대금리",bonusHit.Groups(1).Value,extraHit.Groups(1).Value,bonusHit.Groups(0).Value,extraHit.Groups(0).Value,"거래감사 · 중도해지 제외","%",termHit.Groups(1).Value,durationHit.Groups(1).Value)}]'>
+        <ActivityAction x:TypeArguments="local:ComparisonInput">
+          <ActivityAction.Argument><DelegateInArgument x:TypeArguments="local:ComparisonInput" Name="item"/></ActivityAction.Argument>
+          <Sequence>
+            <Sequence.Variables>
+              <Variable x:TypeArguments="x:String" Name="verdict"/>
+              <Variable x:TypeArguments="x:String" Name="reason"/>
+              <Variable x:TypeArguments="x:String" Name="webDisplay"/>
+              <Variable x:TypeArguments="x:String" Name="pdfDisplay"/>
+              <Variable x:TypeArguments="x:Boolean" Name="isRate"/>
+            </Sequence.Variables>
+            <Assign DisplayName="금리 여부">
+              <Assign.To><OutArgument x:TypeArguments="x:Boolean">[isRate]</OutArgument></Assign.To>
+              <Assign.Value><InArgument x:TypeArguments="x:Boolean">[item.Unit = "%"]</InArgument></Assign.Value>
+            </Assign>
+            <Assign DisplayName="기간과 금액 일치 여부">
+              <Assign.To><OutArgument x:TypeArguments="x:String">[verdict]</OutArgument></Assign.To>
+              <Assign.Value><InArgument x:TypeArguments="x:String">[If(item.Web = item.Pdf, "일치", "불일치")]</InArgument></Assign.Value>
+            </Assign>
+            <Assign DisplayName="비교 조건">
+              <Assign.To><OutArgument x:TypeArguments="x:String">[reason]</OutArgument></Assign.To>
+              <Assign.Value><InArgument x:TypeArguments="x:String">[item.Note]</InArgument></Assign.Value>
+            </Assign>
+            <If DisplayName="값 누락 또는 금리 숫자 변환 실패" Condition='[item.Web = "" OrElse item.Pdf = "" OrElse (isRate AndAlso (Not ComparisonTable.ReadDecimal(item.Web).HasValue OrElse Not ComparisonTable.ReadDecimal(item.Pdf).HasValue))]'>
+              <If.Then>
+                <Sequence>
+                  <Assign DisplayName="추출 미확인">
+                    <Assign.To><OutArgument x:TypeArguments="x:String">[verdict]</OutArgument></Assign.To>
+                    <Assign.Value><InArgument x:TypeArguments="x:String">["미확인"]</InArgument></Assign.Value>
+                  </Assign>
+                  <Assign DisplayName="추출 실패 사유">
+                    <Assign.To><OutArgument x:TypeArguments="x:String">[reason]</OutArgument></Assign.To>
+                    <Assign.Value><InArgument x:TypeArguments="x:String">["값 또는 조건 추출 실패"]</InArgument></Assign.Value>
+                  </Assign>
+                </Sequence>
+              </If.Then>
+              <If.Else>
+                <If DisplayName="금리 비교" Condition="[isRate]">
+                  <If.Then>
+                    <If DisplayName="양쪽 가입기간과 각 금리 적용기간이 모두 같은가"
+                        Condition='[termHit.Success AndAlso termHit.Groups(1).Value = durationHit.Groups(1).Value AndAlso item.WebMonths = termHit.Groups(1).Value AndAlso item.PdfMonths = termHit.Groups(1).Value]'>
+                      <If.Then>
+                        <Sequence>
+                          <Assign DisplayName="십진수로 금리 비교">
+                            <Assign.To><OutArgument x:TypeArguments="x:String">[verdict]</OutArgument></Assign.To>
+                            <Assign.Value><InArgument x:TypeArguments="x:String">[If(ComparisonTable.ReadDecimal(item.Web).Value = ComparisonTable.ReadDecimal(item.Pdf).Value, "표시값 동일", "표시값 차이")]</InArgument></Assign.Value>
+                          </Assign>
+                          <Assign DisplayName="기간과 적용일 확인 안내">
+                            <Assign.To><OutArgument x:TypeArguments="x:String">[reason]</OutArgument></Assign.To>
+                            <Assign.Value><InArgument x:TypeArguments="x:String">[item.WebMonths &amp; "개월 · " &amp; item.Note &amp; " · 적용일 확인 필요"]</InArgument></Assign.Value>
+                          </Assign>
+                        </Sequence>
+                      </If.Then>
+                      <If.Else>
+                        <Sequence>
+                          <Assign DisplayName="기간 미확인">
+                            <Assign.To><OutArgument x:TypeArguments="x:String">[verdict]</OutArgument></Assign.To>
+                            <Assign.Value><InArgument x:TypeArguments="x:String">["미확인"]</InArgument></Assign.Value>
+                          </Assign>
+                          <Assign DisplayName="기간 검토 사유">
+                            <Assign.To><OutArgument x:TypeArguments="x:String">[reason]</OutArgument></Assign.To>
+                            <Assign.Value><InArgument x:TypeArguments="x:String">["가입기간 또는 금리 적용기간 확인 필요"]</InArgument></Assign.Value>
+                          </Assign>
+                        </Sequence>
+                      </If.Else>
+                    </If>
+                  </If.Then>
+                </If>
+              </If.Else>
+            </If>
+            <Assign DisplayName="홈페이지 표시 단위">
+              <Assign.To><OutArgument x:TypeArguments="x:String">[webDisplay]</OutArgument></Assign.To>
+              <Assign.Value><InArgument x:TypeArguments="x:String">[If(item.Web = "", "—", item.Web &amp; item.Unit)]</InArgument></Assign.Value>
+            </Assign>
+            <Assign DisplayName="설명서 표시 단위">
+              <Assign.To><OutArgument x:TypeArguments="x:String">[pdfDisplay]</OutArgument></Assign.To>
+              <Assign.Value><InArgument x:TypeArguments="x:String">[If(item.Pdf = "", "—", item.Pdf &amp; item.Unit)]</InArgument></Assign.Value>
+            </Assign>
+            <InvokeMethod DisplayName="판정과 양쪽 원문 기록" MethodName="Append">
+              <InvokeMethod.TargetObject><InArgument x:TypeArguments="local:ComparisonTable">[results]</InArgument></InvokeMethod.TargetObject>
+              <InArgument x:TypeArguments="x:String">[item.Label]</InArgument>
+              <InArgument x:TypeArguments="x:String">[webDisplay]</InArgument>
+              <InArgument x:TypeArguments="x:String">[pdfDisplay]</InArgument>
+              <InArgument x:TypeArguments="x:String">[verdict]</InArgument>
+              <InArgument x:TypeArguments="x:String">[reason]</InArgument>
+              <InArgument x:TypeArguments="x:String">[item.Left]</InArgument>
+              <InArgument x:TypeArguments="x:String">[item.Right]</InArgument>
+              <InArgument x:TypeArguments="x:String">[rateDate]</InArgument>
+              <InArgument x:TypeArguments="x:String">[edition]</InArgument>
+            </InvokeMethod>
+            <WriteLine Text='[item.Label &amp; " · " &amp; verdict &amp; " · " &amp; webDisplay &amp; " / " &amp; pdfDisplay]'/>
+          </Sequence>
+        </ActivityAction>
+      </ForEach>
+      <InvokeMethod DisplayName="comparison.csv 및 comparison.json 저장" MethodName="Save">
+        <InvokeMethod.TargetObject><InArgument x:TypeArguments="local:ComparisonTable">[results]</InArgument></InvokeMethod.TargetObject>
+      </InvokeMethod>
+    </Sequence>
     <Assign DisplayName="PDF 본문 및 OCR 검색 결과 읽기">
       <Assign.To><OutArgument x:TypeArguments="s:String[]">[checks]</OutArgument></Assign.To>
       <Assign.Value><InArgument x:TypeArguments="s:String[]">[System.IO.File.ReadAllLines("ocr.csv")]</InArgument></Assign.Value>

@@ -28,6 +28,8 @@ let pages = try (0..<pdf.pageCount).map { index in
         return Page(page: index+1, text: page.string ?? "", ocr: lines.joined(separator: "\n"))
     }
 }
+try pages[0].text.write(toFile: "data/first-page.txt", atomically: true, encoding: .utf8)
+
 func compact(_ input: String) -> String {
     input.filter { !$0.isWhitespace }
 }

@@ -30,7 +30,7 @@ def inspect():
     try:
         with tempfile.TemporaryDirectory(prefix="disclosure-") as folder:
             work = Path(folder)
-            for name in ("Main.xaml", "fetch.sh", "OCR.swift", "Compare.swift", "RAG.swift",
+            for name in ("Main.xaml", "fetch.sh", "OCR.swift", "RAG.swift",
                          "data/criteria.md", "data/checklist.csv", "data/sources.txt",
                          "preview/build.swift", "preview/template.html"):
                 (work / name).parent.mkdir(exist_ok=True)

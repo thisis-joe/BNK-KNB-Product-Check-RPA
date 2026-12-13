@@ -25,7 +25,7 @@ try
 {
     Directory.SetCurrentDirectory(temp.FullName);
     Directory.CreateDirectory("data");
-    foreach (var file in new[] { "data/criteria.md", "data/sources.txt", "data/home.html", "Compare.swift", "OCR.swift", "RAG.swift", "data/product.pdf", "data/checklist.csv" })
+    foreach (var file in new[] { "data/criteria.md", "data/sources.txt", "data/home.html", "OCR.swift", "RAG.swift", "data/product.pdf", "data/checklist.csv" })
         File.Copy(Path.Combine(root, file), file);
     for (var run = 1; run <= 2; run++)
     {
