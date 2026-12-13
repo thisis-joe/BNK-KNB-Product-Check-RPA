@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<Activity xmlns="http://schemas.microsoft.com/netfx/2009/xaml/activities" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" xmlns:s="clr-namespace:System;assembly=System.Private.CoreLib" xmlns:scg="clr-namespace:System.Collections.Generic;assembly=System.Private.CoreLib" xmlns:st="clr-namespace:System.Text;assembly=System.Private.CoreLib" xmlns:io="clr-namespace:System.IO;assembly=System.Private.CoreLib" x:Class="Main">
+<Activity xmlns="http://schemas.microsoft.com/netfx/2009/xaml/activities" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" xmlns:proc="clr-namespace:System.Diagnostics;assembly=System.Diagnostics.Process" xmlns:s="clr-namespace:System;assembly=System.Private.CoreLib" xmlns:scg="clr-namespace:System.Collections.Generic;assembly=System.Private.CoreLib" xmlns:st="clr-namespace:System.Text;assembly=System.Private.CoreLib" xmlns:io="clr-namespace:System.IO;assembly=System.Private.CoreLib" x:Class="Main">
   <TextExpression.NamespacesForImplementation>
     <scg:List x:TypeArguments="x:String">
       <x:String>System</x:String>
@@ -10,6 +10,8 @@
   <TextExpression.ReferencesForImplementation>
     <scg:List x:TypeArguments="AssemblyReference">
       <AssemblyReference>System.Private.CoreLib</AssemblyReference>
+      <AssemblyReference>System.Diagnostics.Process</AssemblyReference>
+      <AssemblyReference>System.ComponentModel.Primitives</AssemblyReference>
       <AssemblyReference>System.Runtime</AssemblyReference>
       <AssemblyReference>System.Linq</AssemblyReference>
       <AssemblyReference>System.Collections</AssemblyReference>
@@ -18,6 +20,8 @@
   </TextExpression.ReferencesForImplementation>
   <Sequence DisplayName="기업여신 서류 접수 점검">
     <Sequence.Variables>
+      <Variable x:TypeArguments="proc:Process" Name="helper"/>
+      <Variable x:TypeArguments="s:String[]" Name="checks"/>
       <Variable x:TypeArguments="s:String[]" Name="apps"/>
       <Variable x:TypeArguments="s:String[]" Name="docs"/>
       <Variable x:TypeArguments="x:Int32" Name="i"/>
@@ -47,6 +51,20 @@
         <Throw Exception="[New System.IO.InvalidDataException(&quot;대장 헤더, 코드 형식, 신청번호 중복을 확인하세요.&quot;)]"/>
       </If.Then>
     </If>
+    <Assign DisplayName="로컬 OCR 실행">
+      <Assign.To><OutArgument x:TypeArguments="proc:Process">[helper]</OutArgument></Assign.To>
+      <Assign.Value><InArgument x:TypeArguments="proc:Process">[System.Diagnostics.Process.Start("/usr/bin/swift", "OCR.swift")]</InArgument></Assign.Value>
+    </Assign>
+    <InvokeMethod DisplayName="OCR 종료 대기" MethodName="WaitForExit">
+      <InvokeMethod.TargetObject><InArgument x:TypeArguments="proc:Process">[helper]</InArgument></InvokeMethod.TargetObject>
+    </InvokeMethod>
+    <If DisplayName="OCR 오류 확인" Condition="[helper.ExitCode &lt;&gt; 0]">
+      <If.Then><Throw Exception="[New System.IO.IOException(&quot;OCR 실행 실패&quot;)]"/></If.Then>
+    </If>
+    <Assign DisplayName="신청서 대조 결과">
+      <Assign.To><OutArgument x:TypeArguments="s:String[]">[checks]</OutArgument></Assign.To>
+      <Assign.Value><InArgument x:TypeArguments="s:String[]">[System.IO.File.ReadAllLines("ocr.csv")]</InArgument></Assign.Value>
+    </Assign>
     <Assign DisplayName="결과 헤더 생성">
       <Assign.To>
         <OutArgument x:TypeArguments="x:String">[report]</OutArgument>
@@ -172,6 +190,14 @@
               </If.Else>
             </If>
           </If.Else>
+        </If>
+        <If DisplayName="신청서 OCR 이상 건은 담당자에게 전달" Condition="[checks(i-1) &lt;&gt; keyId &amp; &quot;,일치&quot;]">
+          <If.Then>
+            <Assign DisplayName="신청서 원본 확인 요청">
+              <Assign.To><OutArgument x:TypeArguments="x:String">[statusText]</OutArgument></Assign.To>
+              <Assign.Value><InArgument x:TypeArguments="x:String">["담당자검토," &amp; If(checks(i-1).StartsWith(keyId &amp; ","), checks(i-1).Split(","c)(1), "신청서 접수번호 불일치")]</InArgument></Assign.Value>
+            </Assign>
+          </If.Then>
         </If>
         <WriteLine DisplayName="처리 로그" Text="[keyId &amp; &quot; &quot; &amp; statusText]"/>
         <Assign DisplayName="결과 행 추가">

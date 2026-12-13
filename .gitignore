@@ -6,3 +6,5 @@ report.csv
 *.nupkg
 bin/
 obj/
+ocr.csv
+review.md

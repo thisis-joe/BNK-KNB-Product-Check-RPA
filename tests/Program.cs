@@ -16,6 +16,10 @@ try
 {
     Directory.SetCurrentDirectory(temp.FullName);
     Directory.CreateDirectory("data");
+    Directory.CreateDirectory("data/forms");
+    foreach (var image in Directory.GetFiles(Path.Combine(root, "data/forms"), "*.png"))
+        File.Copy(image, Path.Combine("data/forms", Path.GetFileName(image)));
+    File.Copy(Path.Combine(root, "OCR.swift"), "OCR.swift");
     const string apps = "data/applications.csv", docs = "data/receipts.csv";
     foreach (var file in new[] { apps, docs })
         File.Copy(Path.Combine(root, file), file);
