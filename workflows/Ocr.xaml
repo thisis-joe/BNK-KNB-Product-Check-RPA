@@ -32,33 +32,46 @@
       <Assign.To><OutArgument x:TypeArguments="proc:Process">[helper]</OutArgument></Assign.To>
       <Assign.Value><InArgument x:TypeArguments="proc:Process">[System.Diagnostics.Process.Start("/usr/bin/swift", "OCR.swift")]</InArgument></Assign.Value>
     </Assign>
-    <TryCatch>
+    <!-- 모듈 경계에서 처리되지 않은 예외가 실행을 중단하기 전에 내부 Finally를 완료한다. -->
+    <TryCatch DisplayName="리소스 정리 후 호출자에게 예외 전달">
       <TryCatch.Try>
-        <Sequence>
-          <If DisplayName="OCR 제한 시간 확인" Condition="[Not helper.WaitForExit(settings.OcrSeconds * 1000)]">
-            <If.Then>
-              <Sequence>
-                <InvokeMethod MethodName="Kill">
-                  <InvokeMethod.TargetObject><InArgument x:TypeArguments="proc:Process">[helper]</InArgument></InvokeMethod.TargetObject>
-                  <InArgument x:TypeArguments="x:Boolean">True</InArgument>
-                </InvokeMethod>
-                <InvokeMethod MethodName="WaitForExit">
-                  <InvokeMethod.TargetObject><InArgument x:TypeArguments="proc:Process">[helper]</InArgument></InvokeMethod.TargetObject>
-                </InvokeMethod>
-                <Throw Exception='[New IOException("OCR 실행 시간 초과")]'/>
-              </Sequence>
-            </If.Then>
-          </If>
-          <If DisplayName="OCR 오류 확인" Condition="[helper.ExitCode &lt;&gt; 0]">
-            <If.Then><Throw Exception='[New IOException("OCR 실행 실패")]'/></If.Then>
-          </If>
-        </Sequence>
+        <TryCatch>
+          <TryCatch.Try>
+            <Sequence>
+              <If DisplayName="OCR 제한 시간 확인" Condition="[Not helper.WaitForExit(settings.OcrSeconds * 1000)]">
+                <If.Then>
+                  <Sequence>
+                    <InvokeMethod MethodName="Kill">
+                      <InvokeMethod.TargetObject><InArgument x:TypeArguments="proc:Process">[helper]</InArgument></InvokeMethod.TargetObject>
+                      <InArgument x:TypeArguments="x:Boolean">True</InArgument>
+                    </InvokeMethod>
+                    <InvokeMethod MethodName="WaitForExit">
+                      <InvokeMethod.TargetObject><InArgument x:TypeArguments="proc:Process">[helper]</InArgument></InvokeMethod.TargetObject>
+                    </InvokeMethod>
+                    <Throw Exception='[New IOException("OCR 실행 시간 초과")]'/>
+                  </Sequence>
+                </If.Then>
+              </If>
+              <If DisplayName="OCR 오류 확인" Condition="[helper.ExitCode &lt;&gt; 0]">
+                <If.Then><Throw Exception='[New IOException("OCR 실행 실패")]'/></If.Then>
+              </If>
+            </Sequence>
+          </TryCatch.Try>
+          <TryCatch.Finally>
+            <InvokeMethod MethodName="Dispose">
+              <InvokeMethod.TargetObject><InArgument x:TypeArguments="proc:Process">[helper]</InArgument></InvokeMethod.TargetObject>
+            </InvokeMethod>
+          </TryCatch.Finally>
+        </TryCatch>
       </TryCatch.Try>
-      <TryCatch.Finally>
-        <InvokeMethod MethodName="Dispose">
-          <InvokeMethod.TargetObject><InArgument x:TypeArguments="proc:Process">[helper]</InArgument></InvokeMethod.TargetObject>
-        </InvokeMethod>
-      </TryCatch.Finally>
+      <TryCatch.Catches>
+        <Catch x:TypeArguments="s:Exception">
+          <ActivityAction x:TypeArguments="s:Exception">
+            <ActivityAction.Argument><DelegateInArgument x:TypeArguments="s:Exception" Name="failure"/></ActivityAction.Argument>
+            <Rethrow/>
+          </ActivityAction>
+        </Catch>
+      </TryCatch.Catches>
     </TryCatch>
   </Sequence>
 </Activity>

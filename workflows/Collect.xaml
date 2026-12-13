@@ -41,74 +41,87 @@
             <Variable x:TypeArguments="local:SourceFiles" Name="files" Default="[New SourceFiles()]"/>
             <Variable x:TypeArguments="x:Int32" Name="sourceIndex"/>
           </Sequence.Variables>
-          <TryCatch>
+          <!-- 모듈 경계에서 처리되지 않은 예외가 실행을 중단하기 전에 내부 Finally를 완료한다. -->
+          <TryCatch DisplayName="리소스 정리 후 호출자에게 예외 전달">
             <TryCatch.Try>
-              <Sequence>
-                <While DisplayName="상품 페이지 검증 후 PDF 요청" Condition="[sourceIndex = 0 OrElse (sourceIndex = 1 AndAlso code = 0)]">
+              <TryCatch>
+                <TryCatch.Try>
                   <Sequence>
-                    <Assign DisplayName="HTTPS로 임시 파일 다운로드">
-                      <Assign.To><OutArgument x:TypeArguments="x:Int32">[code]</OutArgument></Assign.To>
-                      <Assign.Value><InArgument x:TypeArguments="x:Int32">[files.DownloadHttps(settings.Sources(sourceIndex), sourceIndex = 1, settings.DownloadSeconds)]</InArgument></Assign.Value>
-                    </Assign>
-                    <If Condition="[code = 22]">
-                      <If.Then>
-                        <Sequence>
-                          <WriteLine Text='["HTTP " &amp; files.HttpStatus.ToString()]'/>
-                          <If DisplayName="일시적 HTTP 오류 분류" Condition="[New Integer() {408, 429, 500, 502, 503, 504}.Contains(files.HttpStatus)]">
-                            <If.Then>
-                              <Assign>
-                                <Assign.To><OutArgument x:TypeArguments="x:Int32">[code]</OutArgument></Assign.To>
-                                <Assign.Value><InArgument x:TypeArguments="x:Int32">175</InArgument></Assign.Value>
-                              </Assign>
-                            </If.Then>
-                          </If>
-                        </Sequence>
-                      </If.Then>
-                    </If>
-                    <If Condition="[code = 0]">
-                      <If.Then>
-                        <If Condition="[sourceIndex = 0]">
+                    <While DisplayName="상품 페이지 검증 후 PDF 요청" Condition="[sourceIndex = 0 OrElse (sourceIndex = 1 AndAlso code = 0)]">
+                      <Sequence>
+                        <Assign DisplayName="HTTPS로 임시 파일 다운로드">
+                          <Assign.To><OutArgument x:TypeArguments="x:Int32">[code]</OutArgument></Assign.To>
+                          <Assign.Value><InArgument x:TypeArguments="x:Int32">[files.DownloadHttps(settings.Sources(sourceIndex), sourceIndex = 1, settings.DownloadSeconds)]</InArgument></Assign.Value>
+                        </Assign>
+                        <If Condition="[code = 22]">
                           <If.Then>
                             <Sequence>
-                              <Sequence.Variables>
-                                <Variable x:TypeArguments="x:String" Name="html" Default="[files.Html]"/>
-                              </Sequence.Variables>
-                              <If DisplayName="상품명과 동일 첨부 링크의 번호·설명서명 확인" Condition='[Not html.Contains("&lt;h2 class=""lead""&gt;경남은행 다시 ON 정기예금&lt;/h2&gt;") OrElse Not Regex.IsMatch(html, "&lt;a\b[^&gt;]*onclick=""javascript:fileDown2\(&apos;210855&apos;,&apos;19&apos;\)""[^&gt;]*&gt;\s*(?:&lt;i\b[^&gt;]*&gt;&lt;/i&gt;)?\s*경남은행 다시 ON 정기예금 상품설명서\s*&lt;/a&gt;")]'>
-                                <If.Then><Throw Exception='[New InvalidDataException("상품 또는 설명서 링크 변경")]'/></If.Then>
+                              <WriteLine Text='["HTTP " &amp; files.HttpStatus.ToString()]'/>
+                              <If DisplayName="일시적 HTTP 오류 분류" Condition="[New Integer() {408, 429, 500, 502, 503, 504}.Contains(files.HttpStatus)]">
+                                <If.Then>
+                                  <Assign>
+                                    <Assign.To><OutArgument x:TypeArguments="x:Int32">[code]</OutArgument></Assign.To>
+                                    <Assign.Value><InArgument x:TypeArguments="x:Int32">175</InArgument></Assign.Value>
+                                  </Assign>
+                                </If.Then>
                               </If>
                             </Sequence>
                           </If.Then>
-                          <If.Else>
-                            <If DisplayName="승인된 설명서 SHA-256 대조" Condition='[files.Digest &lt;&gt; settings.PdfSha256]'>
-                              <If.Then><Throw Exception='[New InvalidDataException("PDF SHA-256 불일치")]'/></If.Then>
-                            </If>
-                          </If.Else>
                         </If>
+                        <If Condition="[code = 0]">
+                          <If.Then>
+                            <If Condition="[sourceIndex = 0]">
+                              <If.Then>
+                                <Sequence>
+                                  <Sequence.Variables>
+                                    <Variable x:TypeArguments="x:String" Name="html" Default="[files.Html]"/>
+                                  </Sequence.Variables>
+                                  <If DisplayName="상품명과 동일 첨부 링크의 번호·설명서명 확인" Condition='[Not html.Contains("&lt;h2 class=""lead""&gt;경남은행 다시 ON 정기예금&lt;/h2&gt;") OrElse Not Regex.IsMatch(html, "&lt;a\b[^&gt;]*onclick=""javascript:fileDown2\(&apos;210855&apos;,&apos;19&apos;\)""[^&gt;]*&gt;\s*(?:&lt;i\b[^&gt;]*&gt;&lt;/i&gt;)?\s*경남은행 다시 ON 정기예금 상품설명서\s*&lt;/a&gt;")]'>
+                                    <If.Then><Throw Exception='[New InvalidDataException("상품 또는 설명서 링크 변경")]'/></If.Then>
+                                  </If>
+                                </Sequence>
+                              </If.Then>
+                              <If.Else>
+                                <If DisplayName="승인된 설명서 SHA-256 대조" Condition='[files.Digest &lt;&gt; settings.PdfSha256]'>
+                                  <If.Then><Throw Exception='[New InvalidDataException("PDF SHA-256 불일치")]'/></If.Then>
+                                </If>
+                              </If.Else>
+                            </If>
+                          </If.Then>
+                        </If>
+                        <Assign>
+                          <Assign.To><OutArgument x:TypeArguments="x:Int32">[sourceIndex]</OutArgument></Assign.To>
+                          <Assign.Value><InArgument x:TypeArguments="x:Int32">[sourceIndex + 1]</InArgument></Assign.Value>
+                        </Assign>
+                      </Sequence>
+                    </While>
+                    <If DisplayName="두 검증 통과 시에만 게시" Condition="[code = 0]">
+                      <If.Then>
+                        <Sequence>
+                          <InvokeMethod MethodName="Publish">
+                            <InvokeMethod.TargetObject><InArgument x:TypeArguments="local:SourceFiles">[files]</InArgument></InvokeMethod.TargetObject>
+                          </InvokeMethod>
+                          <WriteLine Text="pdf: OK"/>
+                        </Sequence>
                       </If.Then>
                     </If>
-                    <Assign>
-                      <Assign.To><OutArgument x:TypeArguments="x:Int32">[sourceIndex]</OutArgument></Assign.To>
-                      <Assign.Value><InArgument x:TypeArguments="x:Int32">[sourceIndex + 1]</InArgument></Assign.Value>
-                    </Assign>
                   </Sequence>
-                </While>
-                <If DisplayName="두 검증 통과 시에만 게시" Condition="[code = 0]">
-                  <If.Then>
-                    <Sequence>
-                      <InvokeMethod MethodName="Publish">
-                        <InvokeMethod.TargetObject><InArgument x:TypeArguments="local:SourceFiles">[files]</InArgument></InvokeMethod.TargetObject>
-                      </InvokeMethod>
-                      <WriteLine Text="pdf: OK"/>
-                    </Sequence>
-                  </If.Then>
-                </If>
-              </Sequence>
+                </TryCatch.Try>
+                <TryCatch.Finally>
+                  <InvokeMethod MethodName="Dispose">
+                    <InvokeMethod.TargetObject><InArgument x:TypeArguments="local:SourceFiles">[files]</InArgument></InvokeMethod.TargetObject>
+                  </InvokeMethod>
+                </TryCatch.Finally>
+              </TryCatch>
             </TryCatch.Try>
-            <TryCatch.Finally>
-              <InvokeMethod MethodName="Dispose">
-                <InvokeMethod.TargetObject><InArgument x:TypeArguments="local:SourceFiles">[files]</InArgument></InvokeMethod.TargetObject>
-              </InvokeMethod>
-            </TryCatch.Finally>
+            <TryCatch.Catches>
+              <Catch x:TypeArguments="s:Exception">
+                <ActivityAction x:TypeArguments="s:Exception">
+                  <ActivityAction.Argument><DelegateInArgument x:TypeArguments="s:Exception" Name="failure"/></ActivityAction.Argument>
+                  <Rethrow/>
+                </ActivityAction>
+              </Catch>
+            </TryCatch.Catches>
           </TryCatch>
         </Sequence>
         <If DisplayName="일시적 네트워크 또는 HTTP 오류만 재시도" Condition="[code &lt;&gt; 0]">
