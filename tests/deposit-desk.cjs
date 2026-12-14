@@ -15,6 +15,10 @@ const base = process.env.BASE || 'http://127.0.0.1:8769/';
       posts.push([r.request().url(),r.request().headers()['x-product']]);
       return r.fulfill({status:202,json:{}});
     });
+    // Open the saved batch even when a more recent individual check exists.
+    const status = await (await page.request.get(base+'api/status')).json();
+    const batch = await (await page.request.get(base+'api/deposits/0000211861/desk')).json();
+    await page.route('**/api/status',r=>r.fulfill({json:{...status,batch:true,inspection:batch.id}}));
     await page.goto(base);
     await page.waitForSelector('#list button');
     const data = await (await page.request.get(base+'api/operations')).json();
@@ -66,6 +70,14 @@ const base = process.env.BASE || 'http://127.0.0.1:8769/';
       await page.locator('#snapshot').evaluate(im=>im.decode());
       await page.locator('#image').evaluate(im=>im.decode());
       assert.equal(await page.textContent('#desk h1'),row.name);
+      const guidance = await page.textContent('#phrase');
+      assert.match(guidance,/^고객님, /);
+      assert.doesNotMatch(guidance,/미확인|비교 보류|undefined|NaN/);
+      if (row.id==='0000211861') {
+        assert.match(guidance,/12개월.*2\.00%.*2\.30%.*0\.30%p.*2\.3%.*\n.*가입일/);
+        await page.locator('#list button').filter({hasText:'거래감사 우대금리'}).click();
+        assert.match(await page.textContent('#phrase'), /1\.45%.*1\.30%.*특약에는 1\.30%/);
+      }
       assert.equal(await page.inputValue('#version'),row.id);
       assert(await page.isChecked('#descriptionCard'));
       assert.equal(await page.isDisabled('#termsCard'),!row.files.includes('terms'));

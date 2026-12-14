@@ -106,15 +106,12 @@ main{padding-block:22px}
 .tag.review{background:#fff0dc;color:var(--amber)}
 article{padding:18px 22px}
 .heading{gap:12px;margin-bottom:10px}
-.why{display:flex;align-items:baseline;gap:4px 12px;flex-wrap:wrap}
-.why h3{font-size:15px}
-#why{font-size:14px;color:var(--sub);line-height:1.7}
 .script{background:#faf6ef;color:var(--sub);border-left:4px solid var(--gold);border-radius:12px;padding:9px 16px 14px;margin:12px 0 2px}
 .script h3{font-size:16px}
 #copy{margin-left:auto;background:transparent;color:var(--deep);font-size:var(--small);border:0;padding:4px;min-height:34px;gap:5px}
 #copy:hover{background:#f1e7d9}
 #copy svg{width:16px}
-#phrase{margin-top:3px;color:var(--ink);font-size:15px;line-height:1.75}
+#phrase{white-space:pre-line;word-break:keep-all;overflow-wrap:anywhere;margin-top:3px;color:var(--ink);font-size:15px;line-height:1.75}
 #phrase strong{color:#be111b;font-weight:750;white-space:nowrap}
 #feedback{display:block;margin-top:6px}
 summary{font-size:14px;padding:15px 0;color:var(--sub);list-style:none}
@@ -165,7 +162,7 @@ details[open] summary:after{transform:rotate(225deg);margin-bottom:0}
 #documentCards label:has(:disabled){border-style:dashed;background:var(--bg);color:var(--sub);cursor:default}
 #source{min-height:49px;text-wrap:balance}
 @media(min-width:821px){
-  .documents:has(#documentCards:not([hidden])) #source{min-height:71px;display:flex;align-items:center;gap:4px}
+  .documents:has(#documentCards:not([hidden])) #source{min-height:71px;align-content:center}
 }
 #source a,#download{color:var(--brand);text-decoration:underline;text-underline-offset:3px}
 #source a:hover,#download:hover{color:var(--deep);text-decoration-thickness:2px}

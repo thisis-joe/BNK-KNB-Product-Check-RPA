@@ -16,6 +16,7 @@ async function verify(browser) {
     errors.push(route.request().url());
     return route.abort();
   });
+  await require('./precise-status.cjs')(page,base);
   await page.goto(base);
   await page.waitForSelector('#list button');
   const input = page.getByRole('combobox', {name:'상품 선택'});
@@ -113,7 +114,8 @@ async function verify(browser) {
   await page.click('#context');
   assert.equal(await page.locator('#list button').count(), 5);
   assert.equal(await page.textContent('#tag'), '의미 일치');
-  assert.equal(await page.textContent('#reason'), '자동 대조 완료');
+  assert.equal(await page.locator('.why, #why, #reason').count(), 0);
+  assert.match(await page.textContent('#phrase'), /^고객님, /);
   await page.click('#pending');
   assert.equal(await page.locator('#list button').count(), 7);
 

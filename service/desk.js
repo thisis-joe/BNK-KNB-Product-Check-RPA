@@ -314,26 +314,91 @@ function itemTitle(name) {
   return rateNames.get(label.replace(/ 금리$/, '')) || label;
 }
 
-function rateReason(item) {
-  const summary = desk.items.find(row => row.name === '기본금리 · 상단');
-  const table = desk.items.find(row => row.name === '약정금리 · 표');
-  if (!summary || !table || (item !== summary && item !== table)) return item.why;
+const noticeGuidance = {
+  '가입대상': '개인 명의로 가입하실 예정인가요, 아니면 사업자나 법인 명의로 가입하실 예정인가요? 가입하실 명의에 따라 신청이 가능한지, 준비하실 서류가 있는지 함께 확인해 드리겠습니다.',
+  '가입금액': '얼마를 넣으실 계획이신가요? 처음 가입할 때 필요한 금액과 추가로 납입할 수 있는지, 금액 한도는 어떻게 정해지는지 확인해 드리겠습니다.',
+  '가입기간': '자금이 필요하신 시점이 언제인가요? 선택하실 수 있는 가입기간과 각 기간의 만기일을 확인해 일정에 맞게 안내해 드리겠습니다.',
+  '기본이율': '가입일이나 가입 예정일과 원하시는 기간을 알려주시겠어요? 그 날짜와 기간을 기준으로 우대금리를 더하기 전의 기본이율이 얼마인지, 세금은 어떻게 반영되는지 설명해 드리겠습니다.',
+  '우대이율 조건': '어떤 우대 혜택이 궁금하신가요? 혜택별로 필요한 거래 실적과 충족 기한을 살펴보고, 고객님께 해당하는 항목과 추가로 받으실 수 있는 금리를 안내해 드리겠습니다.',
+  '이자 지급방식': '이자를 언제 받으실 수 있는지 궁금하신가요? 가입하신 조건에서 이자가 지급되는 시점과 받으실 계좌, 이자를 계산하는 방법을 차례로 설명해 드리겠습니다.',
+  '중도해지 산식': '만기 전에 해지를 고려하고 계신가요? 가입일과 해지 예정일, 맡기신 금액을 알려주시면 그동안의 예치기간을 기준으로 중도해지 이율과 예상 이자를 계산해 드리겠습니다.',
+  '만기 후 이율': '만기일과 자금을 찾으실 예정일을 알려주시겠어요? 만기 이후 경과한 기간에 어떤 이율이 적용되는지 확인하고, 만기까지의 이자와 그 이후의 이자를 나누어 설명해 드리겠습니다.',
+  '예금자보호': '이 상품이 예금자보호 대상인지 먼저 확인해 드리겠습니다. 저희 은행에 다른 예금이나 적금도 있으시다면 어떤 상품을 함께 계산하는지와 보호받으실 수 있는 한도까지 설명해 드리겠습니다.',
+  '민원 연락처': '어떤 점이 불편하셨는지 말씀해 주시겠어요? 문의하신 내용에 맞는 담당 부서의 연락처를 찾아드리고, 정식으로 민원 접수를 원하시면 접수 방법과 처리 절차도 안내해 드리겠습니다.'
+};
 
-  // Combine only validated rates from the same term and inspection.
-  const rows = [summary, table];
-  const term = summary.excerpts[0].match(/\d+개월/)?.[0];
-  if (!term || !/^\d{4}-\d{2}-\d{2}$/.test(desk.date) ||
-      !rows.every(row => ['표시값 동일', '표시값 차이'].includes(row.state) &&
-        row.excerpts.every(part => part.match(/\d+개월/)?.[0] === term) &&
-        row.values.every(value => /^\d+(?:\.\d+)?%$/.test(value)))) return item.why;
+const isRate = value => /^\d+(?:\.\d+)?%$/.test(value);
+function comparableRate(row) {
+  return row && ['표시값 동일','표시값 차이','수치 동일','차이'].includes(row.state) &&
+    row.values.length === 2 && row.values.every(isRate);
+}
+
+function baseRates(fields) {
+  const summary = desk.items.find(row => itemTitle(row.name) === '기본금리');
+  const table = desk.items.find(row => itemTitle(row.name) === '약정금리');
+  if (!comparableRate(summary) || !comparableRate(table)) return;
+  // Batch checks validate a shared term. Older inspections carry it in each excerpt.
+  const date = desk.batch ? fields.lookup : desk.date;
+  const term = desk.batch ? (/^\d+$/.test(fields.months) && fields.months+'개월') :
+    summary.excerpts[0].match(/\d+개월/)?.[0];
+  if (!term || !/^\d{4}-\d{2}-\d{2}$/.test(date)) return;
+  if (!desk.batch && ![summary,table].every(row =>
+    row.excerpts.every(part => part.match(/\d+개월/)?.[0] === term))) return;
   const [base, pdf] = summary.values;
   const [contract, reference] = table.values;
-  if (pdf !== reference) return item.why;
+  if (pdf !== reference) return;
   const gap = Math.abs(parseFloat(base) - parseFloat(contract));
-  const difference = gap ? `두 수치의 차이는 ${gap.toFixed(2)}%p입니다.` : '두 표시값은 같습니다.';
-  const match = table.state === '표시값 동일' ? '같습니다' : '다릅니다';
-  return `${term} 기준 홈페이지 상단 기본금리는 ${base}, ${desk.date} 조회한 금리표의 만기지급식 약정금리는 ${contract}입니다. ${difference} ` +
-    `설명서 1쪽의 기본이율(${pdf})과 금리표의 약정금리는 수치가 ${match}. 금리표 조회일은 가입일과 다를 수 있어 이 자료만으로 고객의 가입일 고시금리를 확정할 수 없습니다.`;
+  const difference = gap ? '두 금리의 차이는 '+gap.toLocaleString('ko-KR',
+    {minimumFractionDigits:2,maximumFractionDigits:6})+'%p입니다.' : '두 금리가 같습니다.';
+  const match = parseFloat(contract) === parseFloat(pdf) ? '같습니다' : '다릅니다';
+  return `${term} 기준으로 홈페이지의 기본금리는 ${base}이고, ${date}에 조회한 금리표의 약정금리는 ${contract}입니다. ${difference} 상품설명서의 기본이율은 ${pdf}로, 금리표의 약정금리와 ${match}.`;
+}
+
+function rateGuidance(item, title, product) {
+  const fields = product?.fields || {};
+  const bonus = title.includes('우대') || title === '최고금리';
+  const question = bonus ?
+    '가입일이나 가입 예정일을 알려주시겠어요? 우대 조건을 하나씩 살펴보고, 고객님께 해당하는 혜택과 적용 가능한 금리를 안내해 드리겠습니다.' :
+    '가입일이나 가입 예정일을 알려주시겠어요? 해당 날짜와 가입기간을 기준으로 어떤 금리가 적용되는지 확인해 드리겠습니다.';
+  if (!bonus) {
+    const comparison = baseRates(fields);
+    if (comparison) return comparison+'\n'+question;
+  }
+  if (!comparableRate(item)) {
+    return `현재 자료만으로는 고객님께 적용될 ${title}를 정확히 말씀드리기 어렵습니다.\n`+question;
+  }
+  const [web, pdf] = item.values;
+  const check = product?.checks?.find(row => itemTitle(row.label) === title &&
+    row.web === web && row.pdf === pdf);
+  const terms = isRate(check?.terms) && !product.unverified?.includes('terms') ? `, 특약에는 ${check.terms}` : '';
+  const basis = /^\d+$/.test(fields.months) ? fields.months+'개월 기준으로 ' : '';
+  const label = title === '약정금리' ? '상품설명서의 기본이율은' : '상품설명서에는';
+  return `${basis}${title}는 홈페이지에 ${web}, ${label} ${pdf}${terms}로 표시되어 있습니다.\n`+question;
+}
+
+function consultation(item, title) {
+  // Guidance always belongs to the inspected product, even while viewing another disclosure.
+  const product = desk.audit?.products?.[0];
+  let message;
+  if (item.group !== '거래 조건') {
+    message = noticeGuidance[title];
+  } else if (title.endsWith('금리')) {
+    message = rateGuidance(item, title, product);
+  } else {
+    const period = title === '가입기간';
+    const question = period ? noticeGuidance[title] :
+      '생각하고 계신 금액을 알려주시겠어요? 해당 금액으로 가입하실 수 있는지, 납입 횟수나 한도에 별도 조건이 있는지도 확인해 드리겠습니다.';
+    const [web, pdf] = item.values.map(format);
+    if (item.state === '일치' && web === pdf) {
+      message = `홈페이지와 상품설명서에 안내된 ${title}은 ${web}입니다.`;
+    } else if (['불일치','표기 차이'].includes(item.state)) {
+      message = `${title}은 홈페이지와 상품설명서에 각각 ${web}, ${pdf}${pdf.endsWith('개월') || pdf.endsWith('제') ? '로' : '으로'} 안내되어 있습니다.`;
+    } else {
+      message = `${title}은 현재 자료만으로 정확히 확인하기 어렵습니다.`;
+    }
+    message += '\n'+question;
+  }
+  return '고객님, '+(message || `${title}에 대해 궁금하신 점을 말씀해 주시겠어요? 고객님의 가입 조건을 확인하고 자세히 설명해 드리겠습니다.`);
 }
 
 function webKey(name) {
@@ -601,7 +666,7 @@ function renderPhrase(script) {
   const phrase = $('phrase');
   phrase.replaceChildren();
   let start = 0;
-  for (const match of script.matchAll(/\d+(?:,\d{3})*(?:\.\d+)?(?:%p?|개월|원)?/g)) {
+  for (const match of script.matchAll(/\d{4}-\d{2}-\d{2}|\d+(?:,\d{3})*(?:\.\d+)?(?:%p?|개월|년제|(?:백만|억|만|천)?원)?/g)) {
     const number = document.createElement('strong');
     number.textContent = match[0];
     phrase.append(script.slice(start, match.index), number);
@@ -619,9 +684,7 @@ function select(item, move = false) {
   const title = itemTitle(item.name);
   text('item', title);
   setBadge($('tag'), item);
-  text('reason', item.pending ? '확인이 필요한 이유' : '자동 대조 완료');
-  text('why', condition ? rateReason(item) : item.why);
-  renderPhrase(item.script.replace(item.name, title));
+  renderPhrase(consultation(item, title));
   text('feedback', '');
   showSources(item, condition);
   if (move) {
