@@ -159,34 +159,38 @@
               <div id="webRows"></div>
               <p id="note"></p>
             </section>
-            <section class="document">
+            <section class="document" aria-labelledby="descriptionTitle">
               <div class="row documentHead">
-                <div id="documentCards" role="radiogroup" aria-label="첨부 원문 선택" hidden>
-                  <label>
-                    <input type="radio" name="attachmentType" id="descriptionCard" value="description" checked aria-controls="paper" aria-describedby="descriptionMeta">
-                    <b>상품설명서</b>
-                    <span id="descriptionMeta" aria-hidden="true"></span>
-                  </label>
-                  <label>
-                    <input type="radio" name="attachmentType" id="termsCard" value="terms" aria-controls="paper" aria-describedby="termsMeta">
-                    <b>특약</b>
-                    <span id="termsMeta" aria-hidden="true"></span>
-                  </label>
-                </div>
-                <h3 id="edition"></h3>
-                <a id="download" hidden download></a>
+                <h3 id="descriptionTitle">상품설명서</h3>
+                <span id="edition"></span>
+                <a class="download" id="download" hidden download>상품설명서 다운로드</a>
               </div>
-              <div class="row tools">
+              <div id="descriptionView"></div>
+              <section id="terms" aria-labelledby="termsTitle" hidden>
+                <div class="row documentHead">
+                  <h3 id="termsTitle">관련 특약</h3>
+                  <span id="termsEdition"></span>
+                  <a class="download" id="termsDownload" hidden download>특약 다운로드</a>
+                </div>
+                <p id="termsStatus" role="status"></p>
+                <div id="termsView"></div>
+                <button id="toggleTerms" aria-expanded="false" aria-controls="termsView">
+                  <span>전체 특약 펼치기</span><svg aria-hidden="true"><use href="#chevron"/></svg>
+                </button>
+              </section>
+            </section>
+            <template id="pdfViewer">
+              <div class="row tools" id="tools">
                 <button id="prev" aria-label="이전 쪽">‹</button><span id="page"></span><button id="next" aria-label="다음 쪽">›</button>
                 <button id="minus" aria-label="축소">−</button><span id="scale"></span><button id="plus" aria-label="확대">+</button>
                 <button id="locate">근거 위치</button>
-                <span id="anchorNote" role="status"></span>
+                <span id="anchorNote" class="anchorNote" role="status"></span>
               </div>
-              <div id="paper" tabindex="0" role="region" aria-label="상품설명서 원문">
-                <div id="sheet"><img id="image" alt="상품설명서"><div class="sourceMark" id="mark" hidden><span>PDF</span></div></div>
+              <div id="paper" class="paper" tabindex="0" role="region">
+                <div class="sheet" id="sheet"><img id="image" alt=""><div class="sourceMark" id="mark" hidden><span>PDF</span></div></div>
               </div>
               <p id="unavailable" role="status" hidden>첨부 원문을 불러오지 못했습니다.</p>
-            </section>
+            </template>
           </div>
           <details id="extracts" hidden>
             <summary>자동 판정에 사용한 설명서 문구</summary>

@@ -107,15 +107,16 @@ async function loadProducts() {
       if (changed) {
         ++generation;
         clearTimeout(timer);
-        state = desk = selected = version = attachment = null;
+        state = desk = selected = version = null;
         $('run').disabled = $('rerun').disabled = $('notify').disabled = true;
         text('progress','점검 내역 조회 중…');
         alertUser('');
         for (const el of document.querySelectorAll('#intro h1, #desk h1')) el.textContent = product.name;
         text('deskNumber', product.id);
         $('returnHome').hidden = id === enabledProduct;
-        for (const id of ['image','snapshot']) $(id).removeAttribute('src');
-        delete $('image').dataset.page;
+        $('snapshot').removeAttribute('src');
+        descriptionView.clear();
+        termsView.clear();
       }
       list.querySelector('[aria-selected=true]')?.setAttribute('aria-selected', 'false');
       list.querySelector(`[data-id="${CSS.escape(id)}"]`)?.setAttribute('aria-selected', 'true');
@@ -189,17 +190,15 @@ function alertUser(value) {
   text('alert', value);
   $('alert').hidden = !deposit || !value;
 }
-let page = 1, zoom = 100, webZoom = 100;
-let version = null, attachment = null;
-
-let anchor = null;
+let webZoom = 100, version = null;
 
 // Match the currently displayed PDF only. Related clauses do not prove a numerical rate.
-function findAnchor(doc, type) {
+function findAnchor(doc, type, original) {
+  if (version?.unverified?.includes(type)) return null;
   const name = selected.name;
-  if (type === 'description' && !attachment && selected.page && Number.isFinite(selected.y) && selected.y >= 0 && selected.y <= 1)
+  if (original && selected.page && Number.isFinite(selected.y) && selected.y >= 0 && selected.y <= 1)
     return {page:selected.page, y:selected.y, start:selected.start};
-  if (!doc?.locations || version?.unverified?.includes(type)) return null;
+  if (!doc?.locations) return null;
   const rules = [
     [/최[소저]\s*가입금액/, ['최저가입금액','가입금액','계약금액']],
     [/최대\s*가입금액/, ['최고한도','가입금액','계약금액']],
@@ -223,85 +222,144 @@ function findAnchor(doc, type) {
   return null;
 }
 
-function documentTools(doc, type) {
-  anchor = findAnchor(doc, type);
-  $('locate').disabled = !anchor;
-  text('anchorNote', !anchor ? '위치 미확인' : anchor.related ? '관련 조항 · 최고금리 수치 미확인' :
-    type === 'terms' ? '관련 조항 · '+anchor.page+'쪽' : '');
-  $('mark').title = 'PDF 본문에서 찾은 위치' + (anchor?.word ? ' · '+anchor.word : '');
-  const download = $('download');
-  download.hidden = !doc?.download;
-  download.removeAttribute('href');
-  if (doc?.download) {
-    const title = type === 'terms' ? '특약' : '상품설명서';
-    download.href = doc.download;
-    download.download = desk.product + ' ' + title + '.pdf';
-    download.textContent = title + ' 다운로드';
+// Each viewer owns its PDF, page and zoom. Expanding a clause never moves the description.
+function createViewer(type, title) {
+  const terms = type === 'terms';
+  const fragment = $('pdfViewer').content.cloneNode(true);
+  const ui = {};
+  for (const el of fragment.querySelectorAll('[id]')) {
+    ui[el.id] = el;
+    if (terms) el.id = 'terms' + el.id[0].toUpperCase() + el.id.slice(1);
+    if (el.tagName === 'BUTTON') el.setAttribute('aria-label', title+' '+(el.getAttribute('aria-label') || el.textContent));
   }
+  const {paper, sheet, image, mark, tools, unavailable} = ui;
+  paper.setAttribute('aria-label', title + ' 원문');
+  if (terms) mark.firstElementChild.textContent = '특약';
+  $(type+'View').append(fragment);
+  const download = $(terms ? 'termsDownload' : 'download');
+  let page, zoom, anchor, serial, pages, expanded;
+
+  function position() {
+    if (paper.hidden || !paper.clientWidth || !image.naturalHeight) return;
+    const y = page === anchor?.page ? anchor.y : -1;
+    mark.hidden = !(y >= 0 && y <= 1);
+    mark.style.top = y * 100 + '%';
+    mark.style.left = (anchor?.start || .07) * 100 + '%';
+    mark.classList.toggle('endLabel', anchor?.start > .07);
+    let target = paper.clientHeight * (expanded ? .42 : .37);
+    const web = $('webMark');
+    if (!terms && web.offsetWidth && paper.getBoundingClientRect().left > $('webPaper').getBoundingClientRect().right) {
+      const rect = web.getBoundingClientRect();
+      const offset = rect.top + rect.height / 2 - paper.getBoundingClientRect().top;
+      if (offset >= 0 && offset <= paper.clientHeight)
+        target = Math.max(55, Math.min(offset, paper.clientHeight - 75));
+    }
+    paper.scrollTop = mark.hidden ? 0 : y * image.height - target;
+    const center = (paper.scrollWidth - paper.clientWidth) / 2;
+    const labelLeft = mark.offsetLeft - mark.firstElementChild.offsetWidth;
+    paper.scrollLeft = mark.hidden || anchor?.start > .07 ? center : Math.min(center, labelLeft);
+  }
+
+  function showPage(n) {
+    page = n;
+    const file = pages[n-1];
+    const src = !file ? null : serial ? desk.audit.images[file] : 'data:image/jpeg;base64,'+file;
+    tools.hidden = !expanded || !src;
+    paper.hidden = !src;
+    unavailable.hidden = !!src || (!expanded && !anchor);
+    if (!src) {
+      image.removeAttribute('src');
+      delete image.dataset.page;
+      mark.hidden = true;
+      unavailable.textContent = '저장된 문서가 없습니다. 홈페이지에서 원문을 확인하세요.';
+      return;
+    }
+    unavailable.textContent = '첨부 원문을 불러오지 못했습니다.';
+    ui.prev.disabled = n <= 1;
+    ui.next.disabled = n >= pages.length;
+    ui.minus.disabled = zoom <= 100;
+    ui.plus.disabled = zoom >= 250;
+    ui.page.textContent = n + ' / ' + pages.length;
+    ui.scale.textContent = zoom + '%';
+    sheet.style.width = zoom + '%';
+    image.alt = desk.product + ' ' + title + ' ' + n + '쪽';
+    const key = [desk.id, serial, n].join('-');
+    if (image.dataset.page !== key) {
+      mark.hidden = true;
+      image.dataset.page = key;
+      image.src = src;
+    }
+    position();
+  }
+
+  function expand(open) {
+    expanded = open;
+    zoom = 100;
+    if (terms) {
+      $('toggleTerms').setAttribute('aria-expanded', String(open));
+      label('toggleTerms', open ? '전체 특약 접기' : '전체 특약 펼치기');
+      $('termsView').classList.toggle('excerpt', !open);
+      text('termsTitle', open ? '특약' : anchor ? '관련 특약 · '+anchor.page+'쪽' : '특약');
+    }
+    const start = !terms && !serial ? selected.page || 1 : 1;
+    showPage(anchor?.page || (open ? start : 0));
+  }
+
+  function load(product) {
+    const id = product?.files[type];
+    const doc = desk.audit?.documents?.[id];
+    // An alternate disclosure may reference the same archived description PDF.
+    const original = !terms && !desk.batch && (!product || id === desk.audit.products[0].files.description);
+    serial = original ? null : id;
+    pages = original ? desk.pages || [] : doc?.pages || [];
+    anchor = findAnchor(doc, type, original);
+    ui.locate.disabled = !anchor;
+    ui.anchorNote.textContent = !anchor ? '위치 미확인' : anchor.related ? '관련 조항 · 최고금리 수치 미확인' : '';
+    mark.title = 'PDF 본문에서 찾은 위치' + (anchor?.word ? ' · '+anchor.word : '');
+    download.hidden = !doc?.download;
+    download.removeAttribute('href');
+    if (doc?.download) {
+      download.href = doc.download;
+      download.download = desk.product + ' ' + title + '.pdf';
+    }
+    const unverified = product?.unverified?.includes(type);
+    const stamp = product ? (terms ? product.fields.revision : product.fields.edition) : desk.edition;
+    const meta = $(terms ? 'termsEdition' : 'edition');
+    meta.textContent = unverified ? '표제 미확인 · 비교 제외' : (terms ? '제·개정 ' : '작성 ') + (stamp || '미확인');
+    meta.title = id || '';
+    if (terms) {
+      $('terms').hidden = !product;
+      $('terms').classList.toggle('hasClause', !!anchor);
+      meta.hidden = !id;
+      $('toggleTerms').hidden = !pages.length;
+      text('termsStatus', !id ? '이 공시에 첨부된 특약이 없습니다.' :
+        unverified ? '상품명이 확인되지 않아 관련 조항을 표시하지 않습니다.' :
+        !anchor ? '이 항목에 해당하는 특약의 위치를 찾지 못했습니다.' :
+        anchor.related ? '관련 조항입니다. 최고금리 수치는 확인되지 않았습니다.' : '');
+    }
+    expand(!terms);
+  }
+
+  image.onload = position;
+  image.onerror = () => { if (image.hasAttribute('src')) { unavailable.hidden = false; paper.hidden = true; } };
+  new ResizeObserver(position).observe(paper);
+  ui.prev.onclick = () => showPage(page-1);
+  ui.next.onclick = () => showPage(page+1);
+  ui.minus.onclick = () => { zoom -= 25; showPage(page); };
+  ui.plus.onclick = () => { zoom += 25; showPage(page); };
+  ui.locate.onclick = () => { if (anchor) showPage(anchor.page); };
+  if (terms) $('toggleTerms').onclick = () => expand(!expanded);
+  return {load, position, clear() {
+    pages = [];
+    anchor = null;
+    image.removeAttribute('src');
+    delete image.dataset.page;
+    download.removeAttribute('href');
+  }};
 }
 
-function position() {
-  if (!selected) return;
-  const y = page === anchor?.page ? anchor.y : -1;
-  $('mark').hidden = !(y >= 0 && y <= 1);
-  $('mark').style.top = y * 100 + '%';
-  $('mark').style.left = (anchor?.start || .07) * 100 + '%';
-  $('mark').classList.toggle('endLabel', anchor?.start > .07);
-  const paper = $('paper');
-  // Align the selected lines on wide screens, leaving space for surrounding text.
-  // Only position on navigation or load. Each original still scrolls independently.
-  let target = paper.clientHeight * .42;
-  const web = $('webMark');
-  if (web.offsetWidth && paper.getBoundingClientRect().left > $('webPaper').getBoundingClientRect().right) {
-    const rect = web.getBoundingClientRect();
-    const offset = rect.top + rect.height / 2 - paper.getBoundingClientRect().top;
-    if (offset >= 0 && offset <= paper.clientHeight)
-      target = Math.max(55, Math.min(offset, paper.clientHeight - 75));
-  }
-  paper.scrollTop = $('mark').hidden ? 0 : y * $('image').height - target;
-  const center = (paper.scrollWidth - paper.clientWidth) / 2;
-  const labelLeft = $('mark').offsetLeft - $('mark').firstElementChild.offsetWidth;
-  paper.scrollLeft = $('mark').hidden || anchor?.start > .07 ? center : Math.min(center, labelLeft);
-}
-function showPage(n) {
-  const serial = attachment || (desk.batch && desk.audit.products[0].files.description);
-  const pages = serial ? desk.audit.documents[serial].pages : desk.pages || [];
-  page = n;
-  const available = !!pages[n-1];
-  $('unavailable').hidden = available;
-  $('paper').hidden = $('prev').parentElement.hidden = !available;
-  if (!available) {
-    $('image').removeAttribute('src');
-    delete $('image').dataset.page;
-    text('unavailable','저장된 문서가 없습니다. 홈페이지에서 원문을 확인하세요.');
-    return;
-  }
-  text('unavailable','첨부 원문을 불러오지 못했습니다.');
-  $('prev').disabled = n <= 1;
-  $('next').disabled = n >= pages.length;
-  $('minus').disabled = zoom <= 100;
-  $('plus').disabled = zoom >= 250;
-  text('page', n + ' / ' + pages.length);
-  text('scale', zoom + '%');
-  $('sheet').style.width = zoom + '%';
-  const title = $('termsCard').checked ? '특약' : '상품설명서';
-  $('paper').setAttribute('aria-label', title + ' 원문');
-  $('image').alt = desk.product + ' ' + title + ' ' + n + '쪽';
-  const key = [desk.id, attachment, n].join('-');
-  if ($('image').dataset.page !== key) {
-    $('image').dataset.page = key;
-    $('image').src = serial ? desk.audit.images[pages[n-1]] : 'data:image/jpeg;base64,' + pages[n-1];
-  }
-  position();
-}
-$('image').onload = position;
-$('image').onerror = () => { $('unavailable').hidden = false; $('paper').hidden = true; };
-new ResizeObserver(() => { if (selected && desk) position(); }).observe($('paper'));
-$('prev').onclick = () => showPage(page-1);
-$('next').onclick = () => showPage(page+1);
-$('minus').onclick = () => { zoom -= 25; showPage(page); };
-$('plus').onclick = () => { zoom += 25; showPage(page); };
-$('locate').onclick = () => { if (anchor) showPage(anchor.page); };
+const descriptionView = createViewer('description', '상품설명서');
+const termsView = createViewer('terms', '특약');
 
 const format = value => /^[0-9]+원$/.test(value) ? Number(value.slice(0,-1)).toLocaleString('ko-KR') + '원' : value;
 // Keep the original identifiers for evidence lookup and normalize only visible labels.
@@ -455,7 +513,7 @@ $('webLocate').onclick = () => {
 };
 $('snapshot').onload = () => {
   locateCapture();
-  if (version && !$('webMark').hidden && page === anchor?.page) position();
+  if (version && !$('webMark').hidden) descriptionView.position();
 };
 new ResizeObserver(locateCapture).observe($('snapshotLink'));
 
@@ -483,41 +541,6 @@ $('smaller').onclick = () => zoomCapture(webZoom-25);
 $('larger').onclick = () => zoomCapture(webZoom+25);
 $('snapshot').onerror = () => { $('webLocate').disabled = true; $('noCapture').hidden = false; $('webPaper').hidden = true; };
 
-function showDocument() {
-  const type = $('termsCard').checked ? 'terms' : 'description';
-  const serial = version.files[type];
-  if (!serial) {
-    documentTools(null, type);
-    attachment = null;
-    showPage(0);
-    return;
-  }
-  attachment = serial === desk.audit.products[0].files.description ? null : serial;
-  documentTools(desk.audit.documents[serial], type);
-  zoom = 100;
-  showPage(anchor?.page || 1);
-}
-$('documentCards').onchange = showDocument;
-
-function updateDocumentCards() {
-  for (const card of [$('descriptionCard'), $('termsCard')]) {
-    const type = card.value;
-    const serial = version.files[type];
-    const terms = type === 'terms';
-    const stamp = terms ? version.fields.revision : version.fields.edition;
-    card.disabled = !serial;
-    const detail = !serial ? '첨부 없음' : version.unverified?.includes(type) ? '표제 미확인 · 비교 제외' :
-      (terms ? '제·개정 ' : '작성 ') + (stamp || '미확인');
-    text(type+'Meta', detail);
-    card.labels[0].title = serial && !desk.batch ? detail+' · '+serial : detail;
-  }
-  if ($('termsCard').disabled) $('descriptionCard').checked = true;
-  if ($('descriptionCard').disabled) {
-    $('descriptionCard').checked = false;
-    $('termsCard').checked = !$('termsCard').disabled;
-  }
-}
-
 function productURL(row) {
   try {
     const url = new URL(row.url);
@@ -531,7 +554,6 @@ function showVersion() {
   const audit = desk.audit;
   version = audit.products[$('version').selectedIndex];
   const f = version.fields;
-  updateDocumentCards();
   for (const option of $('section').options) option.disabled = !version.shots[option.value];
   const notice = noticeSource(selected);
   if (notice) {
@@ -578,7 +600,8 @@ function showVersion() {
   text('sourceTitle', (url ? ' ' : '홈페이지 ')+'캡처');
   text('note', '기본이율 기준 '+(f.basis || '미확인')+' · 개인별 적용금리는 확정할 수 없습니다.');
   showCapture();
-  showDocument();
+  descriptionView.load(version);
+  termsView.load(version);
 }
 $('version').onchange = showVersion;
 
@@ -587,11 +610,9 @@ function showSources(item, condition) {
   if ($('audit').open) $('audit').close();
   $('sourceOptions').hidden = !captured || !condition;
   text('difference', '');
-  $('captures').hidden = $('documentCards').hidden = !captured;
-  $('edition').hidden = captured;
+  $('captures').hidden = !captured;
   $('noticeScope').hidden = condition || !captured;
-  $('descriptionCard').checked = true;
-  version = attachment = null;
+  version = null;
   $('webRows').hidden = !condition || captured;
   $('extracts').hidden = condition;
   $('extracts').open = !condition && !captured;
@@ -610,11 +631,10 @@ function showSources(item, condition) {
   $('homeLink').hidden = true;
   $('homeLink').removeAttribute('href');
   $('snapshotLink').removeAttribute('href');
-  const audit = desk.audit;
-  const doc = audit?.documents[audit.products[0].files.description];
-  documentTools(doc, 'description');
+  const original = desk.audit?.products?.[0];
+  descriptionView.load(original);
+  termsView.load(original);
   text('sourceTitle', condition ? '홈페이지 발췌 · ' + desk.date + ' 조회' : '본문과 이미지 인식 결과');
-  text('edition', '상품설명서 · ' + desk.edition + ' 작성');
   text('note', item.note);
   if (condition) {
     const rows = $('webRows');
@@ -658,8 +678,6 @@ function showSources(item, condition) {
     text('sourceTitle', '홈페이지 캡처');
     text('note', '이 점검에는 저장된 홈페이지 캡처가 없습니다.');
   }
-  zoom = 100;
-  showPage(anchor?.page || item.page || 1);
 }
 
 function renderPhrase(script) {
@@ -871,10 +889,6 @@ function renderQueue() {
       if (productId!==row.id || !desk) return;
       selected = desk.items.find(item=>item.group==='거래 조건' && item.pending) || desk.items[0];
       filter(category(selected));
-      if (issue===2 && version?.unverified?.includes('terms') && version.files.terms) {
-        $('termsCard').checked = true;
-        showDocument();
-      }
       $('evidenceTitle').focus({preventScroll:true});
       $('evidence').scrollIntoView({block:'start'});
     };

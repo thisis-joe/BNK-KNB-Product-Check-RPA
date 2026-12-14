@@ -54,13 +54,14 @@ const base = process.env.BASE || 'http://127.0.0.1:8769/';
     await page.click('.caseRow button');
     await page.waitForSelector('#snapshot[src*="0000212114-"]');
     assert.equal(await page.evaluate(()=>document.activeElement.id),'evidenceTitle');
-    assert(await page.isChecked('#descriptionCard'));
-    await page.focus('#descriptionCard');
-    await page.keyboard.press('ArrowRight');
-    assert(await page.isChecked('#termsCard'));
-    await page.click('#next');
-    await page.locator('#image').evaluate(im=>im.decode());
-    assert.equal(await page.textContent('#page'),'2 / 2');
+    assert(await page.isVisible('#paper'));
+    assert(await page.isVisible('#termsPaper'));
+    await page.focus('#toggleTerms');
+    await page.keyboard.press('Enter');
+    assert.equal(await page.getAttribute('#toggleTerms','aria-expanded'),'true');
+    await page.click('#termsNext');
+    await page.locator('#termsImage').evaluate(im=>im.decode());
+    assert.equal(await page.textContent('#termsPage'),'2 / 2');
     assert(!await page.isVisible('#notify'));
     await page.setViewportSize({width:390,height:840});
     for (const row of rows) {
@@ -79,9 +80,13 @@ const base = process.env.BASE || 'http://127.0.0.1:8769/';
         assert.match(await page.textContent('#phrase'), /1\.45%.*1\.30%.*특약에는 1\.30%/);
       }
       assert.equal(await page.inputValue('#version'),row.id);
-      assert(await page.isChecked('#descriptionCard'));
-      assert.equal(await page.isDisabled('#termsCard'),!row.files.includes('terms'));
-      if (!row.files.includes('terms')) assert.equal(await page.textContent('#termsMeta'),'첨부 없음');
+      assert.equal(await page.getAttribute('#toggleTerms','aria-expanded'),'false');
+      assert.equal(await page.isVisible('#toggleTerms'),row.files.includes('terms'));
+      if (!row.files.includes('terms')) {
+        assert.match(await page.textContent('#termsStatus'),/첨부된 특약이 없습니다/);
+        assert.equal(await page.getAttribute('#termsImage','src'),null);
+        assert.equal(await page.getAttribute('#termsDownload','href'),null);
+      }
       assert.equal(await page.locator('.switch b').evaluateAll(ns=>ns.reduce((n,b)=>n+Number(b.textContent),0)),17);
       assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),row.id);
       if (row.id!=='0000211861') assert(!await page.isVisible('#notify'));
