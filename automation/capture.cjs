@@ -43,6 +43,31 @@ async function candidates(page, html, primary, saved) {
   return [...numbers];
 }
 
+// The main accordion permits multiple open panels. Restore the default rate tab
+// after taking the maturity and early withdrawal shots, then verify the whole page.
+async function expandedCapture(page, filename) {
+  const toggles = page.locator('main .accordion-title[aria-expanded]:visible');
+  if (!await toggles.count()) throw Error('전체 캡처 대상 미확인');
+  for (const toggle of await toggles.all()) {
+    if (await toggle.getAttribute('aria-expanded') !== 'true') await toggle.click();
+  }
+  const rates = page.locator('main [data-irt-tab="D1"]');
+  if (await rates.isVisible()) await rates.click();
+  await page.evaluate(() => window.scrollTo(0,0));
+  await page.waitForFunction(() => {
+    const buttons = [...document.querySelectorAll('main .accordion-title[aria-expanded]')]
+      .filter(el => el.getClientRects().length);
+    const rate = document.querySelector('main [data-irt-tabpanel="D1"]');
+    return buttons.length && (!rate || rate.getClientRects().length) && buttons.every(button => {
+      const panel = button.nextElementSibling;
+      return button.getAttribute('aria-expanded') === 'true' &&
+        panel?.matches('.accordion-panel') && panel.getClientRects().length &&
+        panel.clientHeight >= panel.scrollHeight - 1;
+    });
+  },null,{timeout:5000});
+  await page.screenshot({path:filename,fullPage:true,animations:'disabled'});
+}
+
 async function capture(browser, dir, id, primary, documents, deposit) {
   const url = new URL(home);
   url.searchParams.set('fnc_prd_no', id);
@@ -77,8 +102,6 @@ async function capture(browser, dir, id, primary, documents, deposit) {
     },amounts.slice(1));
     result.top = await top.innerText();
     await shot('top',top);
-    result.shots.full = id+'-full.png';
-    await page.screenshot({path:path.join(dir,result.shots.full), fullPage:true, animations:'disabled'});
     for (const [section,name] of [[2,'rates'],[1,'info'],[7,'history'],[3,'links']]) {
       const trigger = page.locator('main div#acc'+section);
       const panel = page.locator('main #sect'+section);
@@ -107,6 +130,10 @@ async function capture(browser, dir, id, primary, documents, deposit) {
         }
       }
     }
+    const full = id+'-full.png';
+    await expandedCapture(page,path.join(dir,full));
+    result.shots.full = full;
+    result.fullExpanded = true;
     const links = await page.locator('main #sect3 a').evaluateAll(nodes =>
       nodes.map(a => ({name:a.textContent,action:a.getAttribute('onclick')})));
     if (deposit) return {...result,links};
@@ -157,4 +184,4 @@ async function collect(dir) {
   } finally { await browser.close(); }
 }
 if (require.main === module) collect(process.argv[2]).catch(e => { console.error(e); process.exitCode=1; });
-module.exports = {candidates, listingRows, capture, catalog, normalize, download, digest, attachment, home};
+module.exports = {expandedCapture, candidates, listingRows, capture, catalog, normalize, download, digest, attachment, home};

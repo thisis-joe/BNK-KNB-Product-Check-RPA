@@ -213,7 +213,8 @@ def notices(document):
 
 def process(row,docs):
     output = dict(id=row['id'],title=row['name'],errors=row['errors'],notes=row['notes'],files={},
-                  shots=row.get('shots',{}),elapsed=row['elapsed'],alternate=row.get('alternate',False))
+                  shots=row.get('shots',{}),fullExpanded=row.get('fullExpanded',False),
+                  elapsed=row['elapsed'],alternate=row.get('alternate',False))
     if not output['shots']:
         return output
     output.update(url=row['url'],captured=row['captured'],htmlHash=row['htmlHash'])
