@@ -213,7 +213,8 @@ def notices(document):
 
 def process(row,docs):
     output = dict(id=row['id'],title=row['name'],errors=row['errors'],notes=row['notes'],files={},
-                  shots=row.get('shots',{}),elapsed=row['elapsed'],alternate=row.get('alternate',False))
+                  shots=row.get('shots',{}),fullExpanded=row.get('fullExpanded',False),
+                  fullRegions=row.get('fullRegions',{}),elapsed=row['elapsed'],alternate=row.get('alternate',False))
     if not output['shots']:
         return output
     output.update(url=row['url'],captured=row['captured'],htmlHash=row['htmlHash'])
@@ -269,7 +270,10 @@ def run(folder):
         else:
             docs.pop(serial,None)
     products = []
-    for row in source['products']:
+    for n,row in enumerate(source['products']):
+        progress = dict(key='DepositAudit',step='조건 대조',name=row['name'],done=n,total=len(source['products']))
+        (folder/'progress.tmp').write_text(json.dumps(progress))
+        (folder/'progress.tmp').replace(folder/'progress.json')
         try:
             output = process(row,docs)
         except (ValueError,TypeError,KeyError,IndexError) as exc:

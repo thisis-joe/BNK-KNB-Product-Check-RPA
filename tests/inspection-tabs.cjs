@@ -12,7 +12,7 @@ const assert = require('node:assert/strict');
     const errors = [];
     page.on('pageerror', error => errors.push(error.message));
     await page.route('**/*', r => r.request().method()==='GET' ? r.continue() : r.abort());
-    const desk = await (await page.request.get(new URL('api/desk', base).href)).json();
+    const desk = await require('./precise-status.cjs')(page,base);
     const expected = ['확인 필요', '정확히 일치', '의미 일치'];
     const groups = expected.map((_, i) => desk.items.flatMap((item, j) =>
       (item.pending ? 0 : item.state === '일치' ? 1 : 2) === i ? [j] : []));

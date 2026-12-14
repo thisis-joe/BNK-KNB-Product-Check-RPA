@@ -16,6 +16,7 @@ async function verify(browser) {
     errors.push(route.request().url());
     return route.abort();
   });
+  await require('./precise-status.cjs')(page,base);
   await page.goto(base);
   await page.waitForSelector('#list button');
   const input = page.getByRole('combobox', {name:'상품 선택'});
@@ -41,7 +42,9 @@ async function verify(browser) {
   assert.equal(await home.count(), 1);
   assert.equal(await page.title(), 'BNK경남은행 금융상품 점검 자동화 RPA · 창구 상담 지원');
   assert.equal(await page.locator('#draft').getAttribute('download'), 'BNK-KNB-Product-Check-RPA.eml');
-  assert.equal(await home.locator('img,svg').count(), 0);
+  const logo = home.getByRole('img', {name:'BNK경남은행'});
+  await logo.evaluate(img => img.decode());
+  assert.equal(await home.getAttribute('href'), '/');
   await page.keyboard.press('Tab');
   assert.equal(await page.evaluate(() => document.activeElement.textContent), '본문 바로가기');
   await page.keyboard.press('Enter');
@@ -76,6 +79,9 @@ async function verify(browser) {
   await input.press('ArrowDown');
   await input.press('ArrowDown');
   assert.equal(await input.getAttribute('aria-activedescendant'), await options.nth(1).getAttribute('id'));
+  const statusPath = new URL('/api/deposits/0000210872',base).href;
+  const saved = await (await page.request.get(statusPath)).json();
+  await page.route(statusPath, route=>route.fulfill({json:{...saved,running:true,message:'공시 수집'}}));
   await input.press('Enter');
   assert.equal(await page.textContent('#productName'), 'The든든예금(시즌2)');
   assert(!await visible('#productPopup'));
@@ -83,7 +89,14 @@ async function verify(browser) {
   assert.equal(await page.textContent('#desk h1'),'The든든예금(시즌2)');
   assert((await page.getAttribute('#snapshot','src')).includes('0000210872-'));
   assert.notEqual(await page.textContent('#phrase'),phrase);
-  for (const id of ['intro','notify','mail','draft','send']) {
+  assert(await visible('#notify'));
+  assert(await page.isDisabled('#notify'));
+  await page.unroute(statusPath);
+  await page.waitForSelector('#notify:enabled');
+  assert.equal(await page.locator('#returnHome, #back').count(),0);
+  assert.equal(await page.textContent('#body'),'');
+  assert.equal(await page.getAttribute('#report','href'),null);
+  for (const id of ['intro','mail','draft','send']) {
     assert(!await visible('#' + id), id);
   }
   assert.equal(await input.inputValue(), '예금');
@@ -100,7 +113,7 @@ async function verify(browser) {
   assert.equal(await input.getAttribute('aria-activedescendant'), await options.last().getAttribute('id'));
   await input.press('Tab');
   assert(!await visible('#productPopup'));
-  await page.click('#returnHome');
+  await home.click();
   await page.waitForSelector('#notify:visible');
   await page.click('#matched');
   assert.equal(await page.getAttribute('#matched','aria-pressed'), 'true');
@@ -111,7 +124,8 @@ async function verify(browser) {
   await page.click('#context');
   assert.equal(await page.locator('#list button').count(), 5);
   assert.equal(await page.textContent('#tag'), '의미 일치');
-  assert.equal(await page.textContent('#reason'), '자동 대조 완료');
+  assert.equal(await page.locator('.why, #why, #reason').count(), 0);
+  assert.match(await page.textContent('#phrase'), /^고객님, /);
   await page.click('#pending');
   assert.equal(await page.locator('#list button').count(), 7);
 
@@ -126,6 +140,8 @@ async function verify(browser) {
   await group.selectOption('');
   for (const width of [320,390,768,1024,1440]) {
     await page.setViewportSize({width,height:800});
+    assert(await logo.isVisible());
+    assert(await logo.evaluate(img => img.offsetWidth * img.naturalHeight === img.offsetHeight * img.naturalWidth));
     await input.fill('예금');
     await checkResults(49);
     assert(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth &&

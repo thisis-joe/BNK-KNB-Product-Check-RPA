@@ -11,18 +11,17 @@ const assert = require('node:assert/strict');
     page.on('pageerror', error => errors.push(error.message));
     await page.route('**/*', route => route.request().method() === 'GET' ? route.continue() : route.abort());
     const base = process.env.BASE || 'http://127.0.0.1:8766/';
-    const response = await page.request.get(new URL('/api/desk', base).href);
-    const {items} = await response.json();
+    const desk = await require('./precise-status.cjs')(page,base);
     await page.goto(base);
     await page.waitForSelector('#list button');
-    assert.equal(await page.locator('.comparison, #delta, #exchange').count(), 0);
+    assert.equal(await page.locator('.comparison, #delta, #exchange, #why, #reason, .why').count(), 0);
     const rows = page.locator('#list button');
     const phrase = page.locator('#phrase');
     async function check(name, numbers) {
       const row = rows.filter({hasText:name}).first();
       await row.click();
-      const item = items[Number(await row.getAttribute('value'))];
-      assert.equal(await phrase.textContent(), item.script);
+      assert.match(await phrase.textContent(), /^고객님, [^?]+\?/);
+      assert.doesNotMatch(await phrase.textContent(), /OCR|이미지|미확인|원문|비교 보류/);
       const marks = phrase.locator('strong');
       assert.deepEqual(await marks.allTextContents(), numbers);
       assert(await marks.evaluateAll(nodes => nodes.every(node => {
@@ -32,14 +31,16 @@ const assert = require('node:assert/strict');
       })));
       assert(await page.locator('#evidence').isVisible());
     }
-    await check('기본금리',['2.00%','2.3%']);
-    await check('약정금리',['2.30%','2.3%']);
-    await check('최고금리',['3.45%','3.60%']);
-    await check('우대금리',['1.45%','1.30%']);
+    const rates = ['12개월','2.00%',desk.date,'2.30%','0.30%p','2.3%'];
+    await check('기본금리',rates);
+    await check('약정금리',rates);
+    await check('최고금리',['12개월','3.45%','3.60%']);
+    await check('우대금리',['12개월','1.45%','1.30%']);
     await check('중도해지 산식',[]);
+    assert.match(await phrase.textContent(), /해지 예정일.*예상 이자/);
     await page.click('#matched');
     await check('가입기간',['12개월']);
-    assert.equal(await phrase.textContent(),'홈페이지와 상품설명서에 표시된 가입기간 조건은 모두 12개월입니다.');
+    assert.match(await phrase.textContent(), /가입기간은 12개월.*\n.*만기일/);
     // Capture the plain-text write without altering the user's clipboard.
     await page.evaluate(() => {
       navigator.clipboard.writeText = async value => { window.copied = value; };

@@ -47,8 +47,8 @@ func readDocument(_ serial: String) throws -> Document {
 
 for (index, serial) in input.documents.keys.sorted().enumerated() {
     if batch {
-        let step = ["step":"PDF 판독 및 OCR", "detail":"\(index+1) / \(input.documents.count)"]
-        try JSONEncoder().encode(step).write(to: folder.appendingPathComponent("progress.json"), options:.atomic)
+        let step: [String:Any] = ["key":"DepositDocuments", "done":index, "total":input.documents.count, "step":"PDF 판독 및 OCR", "detail":"\(index+1) / \(input.documents.count)"]
+        try JSONSerialization.data(withJSONObject:step).write(to: folder.appendingPathComponent("progress.json"), options:.atomic)
     }
     do {
         let document = try readDocument(serial)
@@ -60,3 +60,9 @@ for (index, serial) in input.documents.keys.sorted().enumerated() {
     }
 }
 try JSONEncoder().encode(outputs).write(to: folder.appendingPathComponent("documents.json"), options: .atomic)
+
+if batch {
+    let counts = ["total":input.documents.count, "read":outputs.count,
+                  "pages":outputs.values.reduce(0) { $0 + $1.pages.count }]
+    try JSONEncoder().encode(counts).write(to:folder.appendingPathComponent("read.json"),options:.atomic)
+}

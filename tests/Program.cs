@@ -3,8 +3,10 @@ using System.Activities.XamlIntegration;
 
 var root = Directory.GetCurrentDirectory();
 var batch = args.SequenceEqual(new[] { "--deposits" });
-var workflow = ActivityXamlServices.Load(batch ? "workflows/Deposits.xaml" : "Main.xaml",
-    new ActivityXamlServicesSettings { CompileExpressions = true });
+Activity workflow = null!;
+Disclosure.StageTrace.Measure("Load", () => workflow = ActivityXamlServices.Load(
+    batch ? "workflows/Deposits.xaml" : "Main.xaml",
+    new ActivityXamlServicesSettings { CompileExpressions = true }));
 if (batch || args.SequenceEqual(new[] { "--run" }))
 {
     WorkflowInvoker.Invoke(workflow);

@@ -67,19 +67,27 @@ async function run(dir) {
   if (home.origin!=='https://m.knbank.co.kr' || attachment.origin!==home.origin) throw Error('원문 주소 확인 필요');
   const browser = await chromium.launch({channel:'chrome'});
   try {
-    const parser = await browser.newPage({javaScriptEnabled:false});
-    const saved = JSON.parse(fs.readFileSync('data/products.json'));
-    let live = [];
-    const result = {catalog,products:[],documents:{},errors:[]};
-    try { live = await listingRows(parser,download(catalog).toString()); }
-    catch { result.errors.push('공식 목록 확인 실패 · 저장된 목록 사용'); }
-    await parser.close();
-    const rows = targets(saved,live,process.env.DEPOSIT_ID);
-    save(dir,'targets.json',rows);
+    const mode = process.argv[3];
+    if (mode !== '--capture') {
+      const parser = await browser.newPage({javaScriptEnabled:false});
+      const saved = JSON.parse(fs.readFileSync('data/products.json'));
+      let live = [];
+      const errors = [];
+      try { live = await listingRows(parser,download(catalog).toString()); }
+      catch { errors.push('공식 목록 확인 실패 · 저장된 목록 사용'); }
+      await parser.close();
+      const rows = targets(saved,live,process.env.DEPOSIT_ID);
+      save(dir,'targets.json',rows);
+      save(dir,'catalog.json',{errors,total:rows.length,alternate:rows.filter(p=>p.alternate).length});
+      if (mode === '--catalog') return;
+    }
+    const rows = JSON.parse(fs.readFileSync(path.join(dir,'targets.json')));
+    const {errors} = JSON.parse(fs.readFileSync(path.join(dir,'catalog.json')));
+    const result = {catalog,products:[],documents:{},errors};
     for (const entry of rows) {
       const start = Date.now();
       const row = {...entry,errors:[],notes:[]};
-      save(dir,'progress.json',{step:'공시 수집',id:row.id,name:row.name,done:result.products.length,total:rows.length});
+      save(dir,'progress.json',{key:'DepositCapture',step:'공시 수집',id:row.id,name:row.name,done:result.products.length,total:rows.length});
       try {
         Object.assign(row,await capture(browser,dir,row.id,null,result.documents,row));
         attachments(dir,row,result.documents);
@@ -91,7 +99,9 @@ async function run(dir) {
       save(dir,'capture.json',result);
       console.log('공시 수집',row.id,row.name,Object.keys(row.shots||{}).length,'장',row.errors.join(' '));
     }
-    save(dir,'progress.json',{step:'PDF 판독 및 OCR',done:rows.length,total:rows.length});
+    save(dir,'progress.json',{key:'DepositCapture',step:'공시 수집',done:rows.length,total:rows.length});
+    save(dir,'captured.json',{total:rows.length,shots:result.products.reduce((n,r)=>n+Object.keys(r.shots||{}).length,0),
+      documents:Object.keys(result.documents).length, errors:result.products.filter(r=>r.errors.length).length});
   } finally { await browser.close(); }
 }
 if (require.main === module) run(process.argv[2]).catch(e=>{console.error(e);process.exitCode=1;});
