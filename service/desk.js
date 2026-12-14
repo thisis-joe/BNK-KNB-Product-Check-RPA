@@ -11,7 +11,7 @@ let productId = enabledProduct, deposit = true, legacy = false, chooseProduct;
 const endpoint = () => '/api/deposits/' + encodeURIComponent(productId);
 const reviews = () => desk.items.filter(item => item.pending);
 const currentResult = () => desk && state?.inspection === desk.id &&
-  (desk.batch ? desk.audit?.products?.[0]?.id === productId : productId === enabledProduct);
+  (desk.public ? desk.public.id === productId : desk.batch ? desk.audit?.products?.[0]?.id === productId : productId === enabledProduct);
 const blocked = () => !currentResult() || !online || posting || state.running || state.failed;
 
 async function read(path) {
@@ -114,7 +114,11 @@ async function loadProducts() {
         text('progress','점검 내역 조회 중…');
         label('publicRun','점검 실행');
         text('publicProgress','점검 내역 조회 중…');
-        $('publicChecks').replaceChildren();
+        $('notify').hidden = true;
+        text('requestInfo','');
+        text('phrase','');
+        $('list').replaceChildren();
+        placeDesk();
         $('publicReport').hidden = true;
         for (const id of ['publicSource','publicPdf']) {
           $(id).hidden = true;
@@ -817,18 +821,41 @@ function renderPhrase(script) {
   phrase.append(script.slice(start));
 }
 
+// Both product views share one set of filters, copy and mail controls.
+const layout = document.querySelector('#desk .layout');
+const toolbar = document.querySelector('#desk .toolbar');
+function placeDesk() {
+  (deposit ? toolbar : $('publicProgress')).after($('requestInfo'));
+  (deposit ? $('rerun') : $('publicRun')).after($('notify'));
+  if (deposit) $('requestInfo').after(layout);
+  else $('publicChecks').append(layout);
+  $('evidence').hidden = !deposit;
+  $('publicEvidence').hidden = deposit;
+  label('matched', deposit ? '정확히 일치' : '점검 완료');
+  label('context', deposit ? '의미 일치' : '전체');
+}
+
+function displayName(item) {
+  if (!desk.public) return itemTitle(item.name);
+  return item.name === '최근6개월수익률' ? '최근 6개월 수익률' : item.name;
+}
+
 function select(item, move = false) {
   selected = item;
   const condition = item.group === '거래 조건';
   for (const row of $('list').querySelectorAll('button')) {
     row.setAttribute('aria-current', String(row.value === String(desk.items.indexOf(item))));
   }
-  const title = itemTitle(item.name);
+  const title = displayName(item);
   text('item', title);
   setBadge($('tag'), item);
-  renderPhrase(consultation(item, title));
+  renderPhrase(desk.public ? item.script : consultation(item, title));
   text('feedback', '');
-  showSources(item, condition);
+  if (desk.public) {
+    text('publicBasis',item.why);
+    text('publicWeb',item.values[0] || '공시 발췌 없음');
+    text('publicDoc',item.values[1] || '첨부 발췌 없음');
+  } else showSources(item, condition);
   if (move) {
     if (matchMedia('(max-width:820px)').matches) {
       $('item').focus({preventScroll:true});
@@ -839,18 +866,33 @@ function select(item, move = false) {
 const filters = ['pending', 'matched', 'context'];
 function category(item) {
   if (item.pending) return 'pending';
-  return item.state === '일치' ? 'matched' : 'context';
+  return desk.public || item.state === '일치' ? 'matched' : 'context';
 }
 
 function setBadge(badge, item) {
   const mode = category(item);
   badge.className = item.pending ? 'tag review' : 'tag ' + mode;
   // Older inspections can still carry the previous display labels.
-  badge.textContent = item.pending ? item.label : $(mode).querySelector('span').textContent;
+  badge.textContent = desk.public || item.pending ? item.label : $(mode).querySelector('span').textContent;
+}
+
+function itemsFor(mode) {
+  if (desk.public && mode === 'context') return desk.items;
+  return desk.items.filter(item => category(item) === mode);
+}
+
+function showItems() {
+  for (const id of filters) {
+    const count = itemsFor(id).length;
+    $(id).querySelector('b').textContent = count;
+    $(id).disabled = !count;
+  }
+  selected = desk.public && (reviews()[0] || desk.items.find(item=>item.name==='투자등급'));
+  if (desk.items.length) filter(desk.public ? 'context' : filters.find(id => !$(id).disabled));
 }
 
 function filter(mode) {
-  const items = desk.items.filter(item => category(item) === mode);
+  const items = itemsFor(mode);
   for (const id of filters) active(id, mode === id);
   $('list').replaceChildren();
   let group;
@@ -864,7 +906,7 @@ function filter(mode) {
     const row = document.createElement('button'), tag = document.createElement('span');
     setBadge(tag, item);
     row.value = desk.items.indexOf(item);
-    row.append(itemTitle(item.name), tag);
+    row.append(displayName(item), tag);
     row.onclick = () => select(item, true);
     $('list').append(row);
   }
@@ -920,14 +962,14 @@ function renderMail() {
     unknown:'접수 여부를 확인할 수 없습니다. 중복 발송을 막기 위해 재전송을 중지했습니다. 담당자에게 수신 여부를 확인하세요.',
     failed:'발송에 실패했습니다. 메일 설정을 확인한 뒤 다시 시도하거나 초안을 저장하세요.'
   };
-  const normal = m.ready ? '확인 필요 항목 전체를 한 통의 메일로 보냅니다.' :
+  const normal = m.ready ? (reviews().length ? '확인 필요 항목 전체를 한 통의 메일로 보냅니다.' : '선택한 상품의 전체 점검 결과를 공유합니다.') :
     '메일 서버 또는 발신·수신 주소 설정이 필요합니다. 첨부가 포함된 초안(.eml)을 저장해 메일 앱에서 보낼 수 있습니다.';
   text('notice', !online ? '연결이 끊겼습니다. 복구 후 발송 상태를 확인하세요.' :
     posting ? '메일을 보내고 있습니다.' : blocked() ? '현재 이 결과로는 발송할 수 없습니다. 최신 점검을 확인하세요.' :
     m.error || notices[state.delivery] || (requestError ? '발송 결과를 확인하지 못했습니다. 점검 상태와 첨부 보고서를 확인하세요.' : normal));
 }
 $('notify').onclick = () => {
-  if (!currentResult() || $('notify').disabled || !reviews().length) return;
+  if (!currentResult() || $('notify').disabled || !desk.mail) return;
   const m = desk.mail;
   $('sender').hidden = $('from').hidden = !m.sender;
   text('sender', m.sender);
@@ -938,8 +980,8 @@ $('notify').onclick = () => {
   if (!m.error) {
     text('csv', m.attachments[0]);
     text('report', m.attachments[1] + ' ↗');
-    $('report').href = '/report/' + desk.id;
-    $('draft').href = '/draft/' + desk.id;
+    $('report').href = '/report/' + encodeURIComponent(desk.id);
+    $('draft').href = '/draft/' + encodeURIComponent(desk.id);
   }
   renderMail();
   mail.showModal();
@@ -951,9 +993,9 @@ $('send').onclick = async () => {
   posting = true;
   requestError = false;
   renderMail();
-  $('rerun').disabled = true;
+  $('publicRun').disabled = $('rerun').disabled = true;
   try {
-    const response = await fetch('/api/send', {method:'POST', headers:{'X-Run':'1','X-Inspection':desk.id}});
+    const response = await fetch('/api/send', {method:'POST', headers:{'X-Run':'1','X-Inspection':encodeURIComponent(inspection)}});
     if (!response.ok && response.status !== 502) throw Error();
   } catch {
     requestError = desk?.id === inspection;
@@ -1167,8 +1209,7 @@ function displayPublic(s,prev,disabled) {
     if (url) $(id).href = url;
     else $(id).removeAttribute('href');
   }
-  const pending = c => c.status.includes('확인 필요') || c.status==='차이';
-  const count = report.checks.filter(pending).length;
+  const count = reviews().length;
   const prefix = report.errors.length ? '일부 자료 미확인' : '자동 점검 결과';
   text('publicHeading',prefix+' · '+report.checks.length+'항목'+(count?' 중 '+count+'건 확인 필요':''));
   const pdf = report.pdfUrl ? report.filename+' · '+report.pageCount+'쪽'+
@@ -1181,21 +1222,8 @@ function displayPublic(s,prev,disabled) {
   if (report.group==='펀드') notes.push('문구 확인은 설명서에 해당 표현이 있다는 뜻입니다.');
   if (report.group==='퇴직연금 원리금보장') notes.push('공시 적용기간과 만기별 금리 기재 여부를 점검했습니다.');
   text('publicNote',notes.filter(Boolean).join('\n'));
-  const items = report.checks.map(c=>{
-    const card = node('article','');
-    const head = node('div','','row');
-    head.append(node('h3',c.label==='최근6개월수익률'?'최근 6개월 수익률':c.label),node('span',c.status,pending(c)?'needsCheck':'checked'));
-    card.append(head);
-    for (const [name,value] of [['공시',c.web],['첨부',c.doc]]) {
-      if (!value) continue;
-      const line = node('p','');
-      line.append(node('strong',name),document.createTextNode(value));
-      card.append(line);
-    }
-    if (!c.web && !c.doc) card.append(node('p','해당 항목을 원문에서 찾지 못했습니다.'));
-    return card;
-  });
-  $('publicChecks').replaceChildren(...items);
+  $('publicChecks').hidden = !desk.items.length;
+  showItems();
 }
 
 function display(s) {
@@ -1210,31 +1238,25 @@ function display(s) {
   text('warning', s.historyWarning);
   const stage = s.message.includes('UiPath') ? '공식 자료를 수집하고 있습니다.' : s.message;
   if (ops.open && opsTab!=='flow' && opsTab!=='rules' && (s.running || prev?.running || prev?.inspection !== s.inspection)) loadOps(opsTab, true);
+  $('notify').hidden = !currentResult() || !desk.mail;
+  $('notify').disabled = s.running || s.failed;
+  $('notify').title = s.running ? '점검이 끝나면 안내할 수 있습니다.' : s.failed ? '다시 점검한 후 안내할 수 있습니다.' : '';
+  label('notify', ({sending:'메일 발송 중…',sent:'발송 내역 보기',unknown:'발송 상태 확인'})[s.delivery] || '담당자에게 안내');
+  text('requestInfo', s.running || s.failed ? '' : ({sent:'담당자 메일을 서버가 접수했습니다.',
+    unknown:'메일 접수 여부를 담당자에게 확인하세요.',failed:'담당자 메일 발송에 실패했습니다.'})[s.delivery] || '');
+  if (mail.open) renderMail();
   if (!deposit) return displayPublic(s,prev,disabled);
   if (!desk) {
     label('run', s.running ? '점검 중…' : s.failed ? '다시 점검' : '점검 실행');
     text('progress', s.running ? stage : s.busy ? '다른 상품 점검 중' : '');
     return;
   }
-  if (prev?.inspection !== s.inspection) {
-    for (const id of filters) {
-      const count = desk.items.filter(item => category(item) === id).length;
-      $(id).querySelector('b').textContent = count;
-      $(id).disabled = !count;
-    }
-    filter(filters.find(id => !$(id).disabled));
-  }
+  if (prev?.inspection !== s.inspection) showItems();
   text('stamp', (s.failed || s.running ? '직전 완료 ' : '') + s.completed);
   text('state', s.running ? stage : s.failed ? '이전 결과' : '점검 완료');
   $('state').className = s.running ? 'busy' : s.failed ? 'old' : '';
   label('rerun', s.running ? '점검 중…' : '다시 점검');
-  $('notify').hidden = !currentResult() || !desk.mail || !reviews().length;
-  $('notify').disabled = s.running || s.failed;
-  $('notify').title = s.running ? '점검이 끝나면 안내할 수 있습니다.' : s.failed ? '다시 점검한 후 안내할 수 있습니다.' : '';
-  label('notify', ({sending:'메일 발송 중…',sent:'발송 내역 보기',unknown:'발송 상태 확인'})[s.delivery] || '담당자에게 안내');
-  text('requestInfo', s.running || s.failed ? '' : ({sent:'담당자 확인 요청을 메일 서버가 접수했습니다.',
-    unknown:'메일 접수 여부를 담당자에게 확인하세요.',failed:'담당자 메일 발송에 실패했습니다.'})[s.delivery] || '');
-  if (mail.open) renderMail();
+
 }
 async function poll() {
   clearTimeout(timer);

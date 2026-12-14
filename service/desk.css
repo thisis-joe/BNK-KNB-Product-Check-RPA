@@ -69,7 +69,7 @@ main{padding-block:22px}
 #emptySearch{text-align:center;padding:24px 16px;font-size:14px}
 #other{padding:clamp(18px,4vw,44px)}
 #other h1{margin:6px 0}
-#other h2{font-size:19px;margin:24px 0 6px;padding-top:20px;border-top:1px solid var(--line)}
+#publicHeading{font-size:19px;margin:24px 0 6px;padding-top:20px;border-top:1px solid var(--line)}
 #intro{max-width:970px;margin:clamp(16px,11vh,140px) auto 0;display:flex;align-items:center;justify-content:space-between;padding:clamp(24px,5vw,70px);gap:30px}
 .kicker{font-size:14px;color:var(--brand);font-weight:700}
 #intro h1{font-size:clamp(23px,3vw,33px);margin:10px 0 16px}
@@ -343,11 +343,15 @@ footer .row{justify-content:flex-end;flex-wrap:wrap}
 .publicActions{margin:20px 0 12px;flex-wrap:wrap;gap:12px 22px}
 .publicActions a{font-weight:650;text-decoration:underline;text-underline-offset:4px}
 #publicNote{white-space:pre-line;font-size:14px;max-width:90ch}
-#publicChecks{margin-top:18px;display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,420px),1fr));gap:14px}
-#publicChecks article{border:1px solid var(--line);border-radius:12px;padding:18px;min-width:0}
-#publicChecks .row{justify-content:space-between;flex-wrap:wrap;margin-bottom:10px}
-#publicChecks span{font-size:13px;border-radius:6px;padding:3px 8px;font-weight:650}
-#publicChecks .needsCheck{color:var(--amber);background:#fff2da}
-#publicChecks .checked{color:var(--green);background:#eef8f4}
-#publicChecks p{font-size:14px;display:flex;gap:12px;margin-top:8px;white-space:normal}
-#publicChecks strong{flex:none;color:var(--ink)}
+#publicChecks,#publicEvidence{margin-top:18px}
+#publicBasis{margin:6px 0 14px;color:var(--sub)}
+#publicEvidence .documents{grid-template-columns:repeat(auto-fit,minmax(min(100%,310px),1fr))}
+#publicEvidence .documents div{padding:14px;border:1px solid var(--line);border-radius:12px}
+#publicEvidence .documents p{margin-top:6px;white-space:pre-line;overflow-wrap:anywhere}
+#publicChecks article{min-width:0}
+@media(max-width:600px){
+  #other{padding:12px}
+  #publicChecks article{padding:12px}
+  #publicChecks .switch{padding-inline:5px;gap:4px}
+  #publicChecks .script .row{flex-wrap:wrap}
+}

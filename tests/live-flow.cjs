@@ -21,7 +21,8 @@ const base = process.env.BASE || 'http://127.0.0.1:8773/';
       return r.continue();
     });
     const state=await (await p.request.get(base+'api/flow')).json();
-    const full=state.runs.find(r=>!r.precise && !r.selected && r.state==='완료');
+    // Replaying archived sources doesn't execute the capture stages exercised here.
+    const full=state.runs.find(r=>!r.precise && !r.selected && r.state==='완료' && r.trigger!=='수집 원문 재점검');
     const record=await (await p.request.get(base+'api/flow/'+full.id)).json();
     await p.goto(base);
     await p.click('#opsButton');
