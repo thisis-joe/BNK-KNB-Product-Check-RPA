@@ -157,22 +157,22 @@ details[open] summary:after{transform:rotate(225deg);margin-bottom:0}
 .download::before{content:"↓ ";font-size:16px}
 #terms{border-top:1px solid var(--border)}
 #termsStatus{margin:10px 14px}
-#termsView.excerpt .paper{height:clamp(148px,18vh,185px);overscroll-behavior:auto;background:white}
-#toggleTerms{width:100%;border:0;border-top:1px solid var(--line);border-radius:0;min-height:38px;font-size:13px;color:var(--sub)}
-#toggleTerms[aria-expanded=true] svg{transform:rotate(180deg)}
-#toggleTerms svg{width:15px;height:15px}
+#termsPaper{height:clamp(260px,36vh,435px)}
+#termsPaper img{aspect-ratio:auto 1/1.414}
+#termsPaper .sheet+.sheet{margin-top:8px}
+#webFull[aria-pressed=true]{border-color:var(--brand);background:var(--pale);color:var(--deep)}
 @media(min-width:821px){
   .documents:has(#terms:not([hidden])) #webPaper{max-height:clamp(560px,72vh,690px)}
-  #descriptionView:has(+ #terms.hasClause) .paper{max-height:clamp(290px,40vh,395px)}
+  #descriptionView:has(+ #terms #termsPaper:not([hidden])) .paper{max-height:clamp(290px,40vh,395px)}
 }
-#snapshotLink{display:block;position:relative}
+#snapshotLink{display:block;margin-inline:auto;position:relative}
 #webPaper{position:relative;padding-inline:16px 4px}
 #webLocate{min-width:0}
 #snapshotLink[href]:hover{outline:2px solid var(--brand);outline-offset:-2px}
 .anchorNote{color:var(--sub);font-size:12px}
 .anchorNote:empty{display:none}
 #webPaper{max-height:435px;overflow:auto;overscroll-behavior:contain}
-#snapshot{width:100%;display:block}
+#snapshotLink img{width:100%;display:block}
 #captures .tools{border-bottom:1px solid var(--line)}
 @media(max-width:610px){
   #audit th,#audit td{font-size:12px;padding:6px 3px}
@@ -186,11 +186,12 @@ details[open] summary:after{transform:rotate(225deg);margin-bottom:0}
 #note{margin-top:15px}
 .tools{justify-content:center;padding:5px;flex-wrap:wrap;gap:7px;font-size:13px}
 .tools button{min-width:34px;min-height:34px;padding:2px 7px}
-.paper{overflow:auto;background:var(--line);max-height:435px;overscroll-behavior:contain}
-.sheet{position:relative}
+.paper{position:relative;overflow:auto;background:var(--line);max-height:435px;overscroll-behavior:contain}
+.sheet{position:relative;width:var(--zoom,100%);margin-inline:auto;background:white}
 .sheet img{display:block;width:100%}
 .sourceMark{position:absolute;pointer-events:none;background:#ffda4045;outline:2px solid #6241bb;border-radius:2px}
 .sheet .sourceMark{left:7%;right:7%;height:2.5%;transform:translateY(-50%)}
+.sheet .sourceMark.clause{transform:none}
 .sourceMark.endLabel>span{right:auto;left:calc(100% + 1px);border-radius:0 4px 4px 0}
 #webMark{min-height:11px;transform:translateY(-50%)}
 .sourceMark>span{position:absolute;right:calc(100% + 1px);top:50%;transform:translateY(-50%);writing-mode:vertical-rl;text-orientation:upright;white-space:nowrap;background:#54339f;color:white;font:800 10px/1.55 system-ui;padding:4px 0;border-radius:4px 0 0 4px}

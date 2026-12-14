@@ -56,11 +56,10 @@ const base = process.env.BASE || 'http://127.0.0.1:8769/';
     assert.equal(await page.evaluate(()=>document.activeElement.id),'evidenceTitle');
     assert(await page.isVisible('#paper'));
     assert(await page.isVisible('#termsPaper'));
-    await page.focus('#toggleTerms');
+    assert.equal(await page.locator('#toggleTerms').count(),0);
+    await page.focus('#termsNext');
     await page.keyboard.press('Enter');
-    assert.equal(await page.getAttribute('#toggleTerms','aria-expanded'),'true');
-    await page.click('#termsNext');
-    await page.locator('#termsImage').evaluate(im=>im.decode());
+    await page.locator('#termsImage2').evaluate(im=>im.decode());
     assert.equal(await page.textContent('#termsPage'),'2 / 2');
     assert(!await page.isVisible('#notify'));
     await page.setViewportSize({width:390,height:840});
@@ -80,11 +79,11 @@ const base = process.env.BASE || 'http://127.0.0.1:8769/';
         assert.match(await page.textContent('#phrase'), /1\.45%.*1\.30%.*특약에는 1\.30%/);
       }
       assert.equal(await page.inputValue('#version'),row.id);
-      assert.equal(await page.getAttribute('#toggleTerms','aria-expanded'),'false');
-      assert.equal(await page.isVisible('#toggleTerms'),row.files.includes('terms'));
+      assert.equal(await page.isVisible('#termsTools'),row.files.includes('terms'));
+      assert.equal(await page.isVisible('#termsPaper'),row.files.includes('terms'));
       if (!row.files.includes('terms')) {
         assert.match(await page.textContent('#termsStatus'),/첨부된 특약이 없습니다/);
-        assert.equal(await page.getAttribute('#termsImage','src'),null);
+        assert.equal(await page.locator('#termsPaper img').count(),0);
         assert.equal(await page.getAttribute('#termsDownload','href'),null);
       }
       assert.equal(await page.locator('.switch b').evaluateAll(ns=>ns.reduce((n,b)=>n+Number(b.textContent),0)),17);

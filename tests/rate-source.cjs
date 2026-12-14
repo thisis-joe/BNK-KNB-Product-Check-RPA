@@ -47,7 +47,7 @@ const {readFile} = require('node:fs/promises');
     };
     const select = name => page.locator('#list button').filter({hasText:name}).first().click();
     const checkCaptureMark = async (row, key) => {
-      const section = await page.inputValue('#section');
+      const section = await page.getAttribute('#webPage','data-section');
       const box = row.webMarks[section][key];
       assert(box && await page.isVisible('#webMark'), key);
       assert.equal(await page.textContent('#webMark'),'OCR');
@@ -73,7 +73,14 @@ const {readFile} = require('node:fs/promises');
       await checkImage('#snapshot',audit.images[original.shots[section]]);
       await checkCaptureMark(original, section==='top'?'base':'contract');
     }
-    assert.equal(await page.locator('#section option[value=links]').count(),0);
+    assert.equal(await page.locator('#section, #toggleTerms').count(),0);
+    for (const [minus, scale, plus] of [['#smaller','#magnification','#larger'],['#minus','#scale','#plus'],['#termsMinus','#termsScale','#termsPlus']]) {
+      await page.click(minus);
+      assert.equal(await page.textContent(scale),'80%');
+      assert(await page.isDisabled(minus));
+      await page.click(plus);
+      assert.equal(await page.textContent(scale),'100%');
+    }
     async function checkDownload(selector, meta, title) {
       await checkSourceColor(selector);
       const link = page.locator(selector);
@@ -101,12 +108,22 @@ const {readFile} = require('node:fs/promises');
       for (const section of ['full','history','info','links','rates','top']) assert(row.shots[section]);
       // Some earlier disclosures have an empty tab with no available capture.
       if (row===original) assert(row.shots.maturity && row.shots.early);
-      for (const [key,file] of Object.entries(row.shots)) {
-        if (key === 'links') continue;
-        await page.selectOption('#section',key);
-        await checkImage('#snapshot',audit.images[file]);
+      while (await page.isEnabled('#webPrev')) await page.click('#webPrev');
+      for (const key of ['top','info','rates','maturity','early','history'].filter(k=>row.shots[k])) {
+        if (key!=='top') await page.click('#webNext');
+        assert.equal(await page.getAttribute('#webPage','data-section'),key);
+        await checkImage('#snapshot',audit.images[row.shots[key]]);
         assert.equal(await page.isVisible('#webMark'),key==='rates');
       }
+      assert(await page.isDisabled('#webNext'));
+      await page.click('#webFull');
+      if (row.fullExpanded) await checkImage('#snapshot',audit.images[row.shots.full]);
+      else {
+        assert(await page.isVisible('#legacyShots'));
+        assert(await page.locator('#snapshotLink img').count() >= 5);
+      }
+      await page.click('#webFull');
+      assert.equal(await page.getAttribute('#webPage','data-section'),'history');
     }
     assert.equal(await page.locator('#auditRows .flag').count(),0);
     assert.match(await page.textContent('#difference'),/상담 문구.*점검 대상.*개정일 오류/);
@@ -114,9 +131,8 @@ const {readFile} = require('node:fs/promises');
     assert.match(await page.textContent('#auditTitle'), /0000211992/);
     assert.match(await page.textContent('#auditWarnings'),/개정일 오류/);
     await page.click('#audit .close');
-    await page.selectOption('#section','history');
     await page.click('#webLocate');
-    assert.equal(await page.inputValue('#section'),'rates');
+    assert.equal(await page.getAttribute('#webPage','data-section'),'rates');
     await checkImage('#snapshot',audit.images[alternate.shots.rates]);
     await checkCaptureMark(alternate,'contract');
     await page.click('#larger');
@@ -126,12 +142,12 @@ const {readFile} = require('node:fs/promises');
     assert.equal(await page.locator('#documentType, #documentCards').count(),0);
     assert(await page.isVisible('#paper'));
     assert(await page.isVisible('#termsPaper'));
-    assert(!await page.isVisible('#termsTools'));
+    assert(await page.isVisible('#termsTools'));
     const terms = audit.documents[alternate.files.terms];
     assert.equal(terms.pages.length,3);
-    await checkImage('#termsImage',audit.images[terms.pages[1]]);
+    await checkImage('#termsImage2',audit.images[terms.pages[1]]);
     const highlightedInView = async () => {
-      await page.locator('#termsImage').evaluate(im=>im.decode());
+      await page.locator('#termsMark').evaluate(m=>m.parentElement.querySelector('img').decode());
       const mark = await page.locator('#termsMark').boundingBox();
       const view = await page.locator('#termsPaper').boundingBox();
       assert(mark && mark.y >= view.y && mark.y + mark.height <= view.y + view.height);
@@ -142,15 +158,14 @@ const {readFile} = require('node:fs/promises');
     const descriptionState = () => page.locator('#paper').evaluate(el=>[el.scrollTop,el.scrollLeft,
       document.querySelector('#page').textContent, document.querySelector('#scale').textContent]);
     const before = await descriptionState();
-    await page.click('#toggleTerms');
     assert.equal(await page.textContent('#termsPage'),'2 / 3');
     assert.equal(await page.textContent('#termsMark'),'특약');
     assert(await page.isEnabled('#termsLocate'));
     await page.click('#termsPrev');
     for (const [index,file] of terms.pages.entries()) {
       if(index) await page.click('#termsNext');
-      await checkImage('#termsImage',audit.images[file]);
-      assert.equal(await page.isVisible('#termsMark'),index===1);
+      await checkImage('#termsImage'+(index+1),audit.images[file]);
+      assert.equal(await page.textContent('#termsPage'),(index+1)+' / 3');
     }
     await page.click('#termsLocate');
     assert.equal(await page.textContent('#termsPage'),'2 / 3');
@@ -165,8 +180,11 @@ const {readFile} = require('node:fs/promises');
     };
     await checkLabel();
     assert.deepEqual(await descriptionState(),before);
-    await page.click('#toggleTerms');
-    assert.deepEqual(await descriptionState(),before);
+    await page.click('#termsMinus');
+    assert(await page.locator('#termsMark').evaluate(m=>m.offsetHeight>m.parentElement.offsetHeight*.1));
+    await page.locator('#termsPaper').evaluate(e=>e.scrollTop=e.scrollHeight);
+    await page.waitForFunction(()=>document.querySelector('#termsPage').textContent==='3 / 3');
+    await page.click('#termsLocate');
     assert.equal(await page.textContent('#termsScale'),'100%');
     await page.click('#minus');
     await checkImage('#image','data:image/jpeg;base64,'+desk.pages[0]);
@@ -182,11 +200,10 @@ const {readFile} = require('node:fs/promises');
       assert(await page.isVisible('#termsPaper'));
       await highlightedInView();
       assert(await page.isVisible('#paper'));
-      await page.click('#toggleTerms');
       assert(await page.isEnabled('#termsLocate'),item);
       await page.click('#termsLocate');
       assert.equal(await page.textContent('#termsPage'),number+' / 3');
-      assert.equal(await page.getAttribute('#termsMark','title'),'PDF 본문에서 찾은 위치 · '+word);
+      assert((await page.getAttribute('#termsMark','title')).startsWith('PDF 본문에서 찾은 위치 · '+word));
       assert(await page.isVisible('#termsMark'));
     }
     await checkClause('기본금리','기본이율',2);
@@ -208,7 +225,7 @@ const {readFile} = require('node:fs/promises');
       await checkImage('#snapshot',audit.images[original.shots[section]]);
       await checkCaptureMark(original,key);
       assert(await page.isVisible('#paper'));
-      assert.equal(await page.getAttribute('#toggleTerms','aria-expanded'),'false');
+      assert(await page.isVisible('#termsTools'));
       assert.equal(await page.textContent('#page'), entry.page+' / 4');
       assert(await page.isVisible('#mark'));
       assert(await page.isVisible('#noticeScope'));
@@ -245,21 +262,37 @@ const {readFile} = require('node:fs/promises');
     assert.doesNotMatch(await phrase(), /%|미확인/);
     await checkDownload('#download',batch.documents[files.description],'상품설명서');
     assert.match(await page.getAttribute('#mark','title'),/우대이율/);
-    await page.click('#toggleTerms');
     await checkDownload('#termsDownload',batch.documents[files.terms],'특약');
     assert.match(await page.getAttribute('#termsMark','title'),/우대이율/);
     await page.click('#matched');
     await select('최대 가입금액');
     assert.match(await page.textContent('#termsStatus'), /위치를 찾지 못했습니다/);
-    assert(!await page.isVisible('#termsPaper'));
-    await page.click('#toggleTerms');
+    assert(await page.isVisible('#termsPaper'));
     assert(await page.isDisabled('#termsLocate'));
     assert.equal(await page.textContent('#termsAnchorNote'),'위치 미확인');
     assert(!await page.isVisible('#termsMark'));
     assert(!await page.isVisible('#notify'));
 
+    // Re-index the exact archived PDF. Exercise article boundaries across page breaks
+    // even if the running service has an older in-memory location cache.
+    const originalTerms = audit.documents[original.files.terms];
+    const pdf = await (await page.request.get(new URL(originalTerms.download,base).href)).body();
+    assert.equal(createHash('sha256').update(pdf).digest('hex'),originalTerms.sha256);
+    const points = JSON.parse(require('node:child_process').execFileSync('/usr/bin/swift',
+      ['service/locations.swift'],{input:pdf,encoding:'utf8'}));
+    const basic = points['기본이율'].clause;
+    assert.equal(basic.length,1);
+    assert(basic[0].top < points['기본이율'].y && basic[0].bottom > points['이율에더하여'].y);
+    assert(basic[0].bottom < points['거래감사특별금리'].clause[0].top);
+    assert.deepEqual(points['중도해지이율'].clause.map(p=>p.page),[2,3]);
+    originalTerms.locations = points;
     const table = desk.items.find(item => item.name === '약정금리 · 표');
     await page.route('**/api/desk', route => route.fulfill({json:desk}));
+    await page.reload();
+    await page.waitForSelector('#list button');
+    await select('중도해지 산식');
+    assert.equal(await page.locator('#termsPaper .clause:visible').count(),2);
+    assert(await page.locator('#termsMark3').evaluate(el=>el.offsetTop+el.offsetHeight<el.parentElement.offsetHeight*.2));
     const originalExcerpt = table.excerpts[0];
     table.values[0] = '2.40%';
     table.excerpts[0] = originalExcerpt.replace('2.30%', '2.40%');

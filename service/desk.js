@@ -115,6 +115,7 @@ async function loadProducts() {
         text('deskNumber', product.id);
         $('returnHome').hidden = id === enabledProduct;
         $('snapshot').removeAttribute('src');
+        $('snapshotLink').querySelectorAll('.moreShot').forEach(el => el.remove());
         descriptionView.clear();
         termsView.clear();
       }
@@ -222,7 +223,51 @@ function findAnchor(doc, type, original) {
   return null;
 }
 
-// Each viewer owns its PDF, page and zoom. Expanding a clause never moves the description.
+// Old in-memory reports contain one text baseline per match. Only use visible
+// paragraph spacing in those reports; new reports have exact PDF article bounds.
+function legacyParagraph(img, y) {
+  const canvas = document.createElement('canvas');
+  const w = canvas.width = 720, h = canvas.height = Math.round(w*img.naturalHeight/img.naturalWidth);
+  if (!h || h>2400) return;
+  const ctx = canvas.getContext('2d');
+  ctx.drawImage(img,0,0,w,h);
+  const pixels = ctx.getImageData(0,0,w,h).data;
+  const lines = [];
+  let line;
+  for (let row=Math.floor(h*.08); row<h*.955; row++) {
+    let count = 0;
+    for (let x=50; x<w-50; x++) {
+      const i = 4*(row*w+x);
+      if (Math.min(pixels[i],pixels[i+1],pixels[i+2])<150) {
+        count++;
+      }
+    }
+    if (count>3) {
+      if (!line || row-line.end>3) {
+        line = {start:row};
+        lines.push(line);
+      }
+      line.end = row;
+    }
+  }
+  const index = lines.findIndex(l=>l.start<=h*y+3 && l.end>=h*y-3);
+  if (index<0) return;
+  const height = lines[index].end-lines[index].start+1;
+  if (height<6) return;
+  const boundary = i => lines[i].start-lines[i-1].end > height*1.7;
+  let first = index, last = index;
+  while (first && !boundary(first)) first--;
+  while (last+1<lines.length && !boundary(last+1)) last++;
+  if (first===last) return;
+  return {top:(lines[first].start-3)/h,bottom:(lines[last].end+3)/h};
+}
+
+const zoomLevels = [80,100,125,150,175,200,225,250];
+function zoomStep(value, direction) {
+  return zoomLevels[Math.max(0, Math.min(zoomLevels.length-1, zoomLevels.indexOf(value)+direction))];
+}
+
+// The description is paged. Terms use one scrollable stack with page shortcuts.
 function createViewer(type, title) {
   const terms = type === 'terms';
   const fragment = $('pdfViewer').content.cloneNode(true);
@@ -234,19 +279,26 @@ function createViewer(type, title) {
   }
   const {paper, sheet, image, mark, tools, unavailable} = ui;
   paper.setAttribute('aria-label', title + ' 원문');
-  if (terms) mark.firstElementChild.textContent = '특약';
   $(type+'View').append(fragment);
   const download = $(terms ? 'termsDownload' : 'download');
-  let page, zoom, anchor, serial, pages, expanded;
+  let page, zoom, anchor, serial, pages = [], sheets = [];
+
+  function controls(n) {
+    page = n;
+    ui.prev.disabled = n <= 1;
+    ui.next.disabled = n >= pages.length;
+    ui.page.textContent = n + ' / ' + pages.length;
+    ui.minus.disabled = zoom === zoomLevels[0];
+    ui.plus.disabled = zoom === zoomLevels.at(-1);
+    ui.scale.textContent = zoom + '%';
+  }
 
   function position() {
-    if (paper.hidden || !paper.clientWidth || !image.naturalHeight) return;
-    const y = page === anchor?.page ? anchor.y : -1;
-    mark.hidden = !(y >= 0 && y <= 1);
-    mark.style.top = y * 100 + '%';
-    mark.style.left = (anchor?.start || .07) * 100 + '%';
-    mark.classList.toggle('endLabel', anchor?.start > .07);
-    let target = paper.clientHeight * (expanded ? .42 : .37);
+    if (paper.hidden || !paper.clientWidth || !pages.length) return;
+    const targetSheet = terms ? sheets[page-1] : sheet;
+    const highlight = targetSheet.querySelector('.sourceMark');
+    const center = (paper.scrollWidth - paper.clientWidth) / 2;
+    let target = paper.clientHeight * .42;
     const web = $('webMark');
     if (!terms && web.offsetWidth && paper.getBoundingClientRect().left > $('webPaper').getBoundingClientRect().right) {
       const rect = web.getBoundingClientRect();
@@ -254,68 +306,88 @@ function createViewer(type, title) {
       if (offset >= 0 && offset <= paper.clientHeight)
         target = Math.max(55, Math.min(offset, paper.clientHeight - 75));
     }
-    paper.scrollTop = mark.hidden ? 0 : y * image.height - target;
-    const center = (paper.scrollWidth - paper.clientWidth) / 2;
-    const labelLeft = mark.offsetLeft - mark.firstElementChild.offsetWidth;
-    paper.scrollLeft = mark.hidden || anchor?.start > .07 ? center : Math.min(center, labelLeft);
+    if (terms) target = Math.max(22, Math.min(target, (paper.clientHeight-highlight.offsetHeight)/2));
+    const top = terms ? targetSheet.offsetTop : 0;
+    paper.scrollTop = highlight.hidden ? top : Math.max(top, top + highlight.offsetTop - target);
+    const labelLeft = highlight.offsetLeft - highlight.firstElementChild.offsetWidth;
+    paper.scrollLeft = highlight.hidden || anchor?.start > .07 ? center : Math.min(center, labelLeft);
+  }
+
+  function highlightPage(el, n) {
+    const span = terms && anchor?.clause?.find(part => part.page === n);
+    el.hidden = !span && n !== anchor?.page;
+    el.classList.toggle('clause', !!span);
+    el.style.top = (span ? span.top : anchor?.y || 0)*100+'%';
+    el.style.height = span ? (span.bottom-span.top)*100+'%' : '';
+    el.style.left = (anchor?.start || .07)*100+'%';
+    el.classList.toggle('endLabel', anchor?.start > .07);
+    el.title = 'PDF 본문에서 찾은 위치' + (anchor?.word ? ' · '+anchor.word : '');
   }
 
   function showPage(n) {
-    page = n;
-    const file = pages[n-1];
-    const src = !file ? null : serial ? desk.audit.images[file] : 'data:image/jpeg;base64,'+file;
-    tools.hidden = !expanded || !src;
-    paper.hidden = !src;
-    unavailable.hidden = !!src || (!expanded && !anchor);
-    if (!src) {
-      image.removeAttribute('src');
-      delete image.dataset.page;
-      mark.hidden = true;
-      unavailable.textContent = '저장된 문서가 없습니다. 홈페이지에서 원문을 확인하세요.';
-      return;
-    }
-    unavailable.textContent = '첨부 원문을 불러오지 못했습니다.';
-    ui.prev.disabled = n <= 1;
-    ui.next.disabled = n >= pages.length;
-    ui.minus.disabled = zoom <= 100;
-    ui.plus.disabled = zoom >= 250;
-    ui.page.textContent = n + ' / ' + pages.length;
-    ui.scale.textContent = zoom + '%';
-    sheet.style.width = zoom + '%';
-    image.alt = desk.product + ' ' + title + ' ' + n + '쪽';
-    const key = [desk.id, serial, n].join('-');
-    if (image.dataset.page !== key) {
-      mark.hidden = true;
-      image.dataset.page = key;
-      image.src = src;
+    if (!pages[n-1]) return;
+    controls(n);
+    if (!terms) {
+      const key = [desk.id, serial, n].join('-');
+      if (image.dataset.page !== key) {
+        image.dataset.page = key;
+        image.src = serial ? desk.audit.images[pages[n-1]] : 'data:image/jpeg;base64,'+pages[n-1];
+        image.alt = desk.product+' '+title+' '+n+'쪽';
+      }
+      highlightPage(mark,n);
     }
     position();
   }
 
-  function expand(open) {
-    expanded = open;
-    zoom = 100;
-    if (terms) {
-      $('toggleTerms').setAttribute('aria-expanded', String(open));
-      label('toggleTerms', open ? '전체 특약 접기' : '전체 특약 펼치기');
-      $('termsView').classList.toggle('excerpt', !open);
-      text('termsTitle', open ? '특약' : anchor ? '관련 특약 · '+anchor.page+'쪽' : '특약');
-    }
-    const start = !terms && !serial ? selected.page || 1 : 1;
-    showPage(anchor?.page || (open ? start : 0));
+  function stackTerms() {
+    const start = anchor?.clause?.[0]?.page || anchor?.page || 1;
+    sheets = pages.map((file,i) => {
+      const n = i+1;
+      const block = sheet.cloneNode(true);
+      const img = block.querySelector('img');
+      const line = block.querySelector('.sourceMark');
+      block.id = 'termsSheet'+n;
+      img.id = 'termsImage'+n;
+      line.id = n === start ? 'termsMark' : 'termsMark'+n;
+      line.firstElementChild.textContent = '특약';
+      highlightPage(line,n);
+      img.alt = desk.product+' 특약 '+n+'쪽';
+      img.onerror = () => { if (block.isConnected) unavailable.hidden = false; };
+      if (n === anchor?.page && !anchor.clause) {
+        img.onload = () => {
+          if (!block.isConnected) return;
+          const span = legacyParagraph(img,anchor.y);
+          if (!span) return;
+          line.classList.add('clause');
+          line.style.top = span.top*100+'%';
+          line.style.height = (span.bottom-span.top)*100+'%';
+          line.title += ' · 저장된 이미지에서 추정한 문단 범위';
+          if (page === n) position();
+        };
+      }
+      img.src = desk.audit.images[file];
+      return block;
+    });
+    paper.replaceChildren(...sheets);
+    return start;
+  }
+
+  function resize(value) {
+    zoom = value;
+    paper.style.setProperty('--zoom',zoom+'%');
+    controls(page);
+    position();
   }
 
   function load(product) {
     const id = product?.files[type];
     const doc = desk.audit?.documents?.[id];
-    // An alternate disclosure may reference the same archived description PDF.
     const original = !terms && !desk.batch && (!product || id === desk.audit.products[0].files.description);
     serial = original ? null : id;
     pages = original ? desk.pages || [] : doc?.pages || [];
     anchor = findAnchor(doc, type, original);
     ui.locate.disabled = !anchor;
     ui.anchorNote.textContent = !anchor ? '위치 미확인' : anchor.related ? '관련 조항 · 최고금리 수치 미확인' : '';
-    mark.title = 'PDF 본문에서 찾은 위치' + (anchor?.word ? ' · '+anchor.word : '');
     download.hidden = !doc?.download;
     download.removeAttribute('href');
     if (doc?.download) {
@@ -329,33 +401,48 @@ function createViewer(type, title) {
     meta.title = id || '';
     if (terms) {
       $('terms').hidden = !product;
-      $('terms').classList.toggle('hasClause', !!anchor);
       meta.hidden = !id;
-      $('toggleTerms').hidden = !pages.length;
       text('termsStatus', !id ? '이 공시에 첨부된 특약이 없습니다.' :
         unverified ? '상품명이 확인되지 않아 관련 조항을 표시하지 않습니다.' :
-        !anchor ? '이 항목에 해당하는 특약의 위치를 찾지 못했습니다.' :
-        anchor.related ? '관련 조항입니다. 최고금리 수치는 확인되지 않았습니다.' : '');
+        !anchor ? '이 항목에 해당하는 특약의 위치를 찾지 못했습니다.' : '');
     }
-    expand(!terms);
+    tools.hidden = paper.hidden = !pages.length;
+    unavailable.hidden = !!pages.length || (terms && !id);
+    unavailable.textContent = pages.length ? '첨부 원문을 불러오지 못했습니다.' : '저장된 문서가 없습니다.';
+    if (!pages.length) return clear();
+    zoom = 100;
+    paper.style.setProperty('--zoom','100%');
+    showPage(terms ? stackTerms() : anchor?.page || (original && selected.page) || 1);
   }
 
-  image.onload = position;
-  image.onerror = () => { if (image.hasAttribute('src')) { unavailable.hidden = false; paper.hidden = true; } };
-  new ResizeObserver(position).observe(paper);
-  ui.prev.onclick = () => showPage(page-1);
-  ui.next.onclick = () => showPage(page+1);
-  ui.minus.onclick = () => { zoom -= 25; showPage(page); };
-  ui.plus.onclick = () => { zoom += 25; showPage(page); };
-  ui.locate.onclick = () => { if (anchor) showPage(anchor.page); };
-  if (terms) $('toggleTerms').onclick = () => expand(!expanded);
-  return {load, position, clear() {
+  function clear() {
     pages = [];
+    sheets = [];
     anchor = null;
+    if (terms) paper.replaceChildren();
     image.removeAttribute('src');
     delete image.dataset.page;
     download.removeAttribute('href');
-  }};
+  }
+
+  if (terms) {
+    paper.onscroll = () => {
+      if (!sheets.length) return;
+      const y = paper.scrollTop + paper.clientHeight * .4;
+      const index = sheets.findIndex(el => el.offsetTop + el.offsetHeight > y);
+      if (index >= 0 && index+1 !== page) controls(index+1);
+    };
+  } else {
+    image.onload = position;
+    image.onerror = () => { if (image.hasAttribute('src')) unavailable.hidden = false; };
+  }
+  new ResizeObserver(position).observe(paper);
+  ui.prev.onclick = () => showPage(page-1);
+  ui.next.onclick = () => showPage(page+1);
+  ui.minus.onclick = () => resize(zoomStep(zoom,-1));
+  ui.plus.onclick = () => resize(zoomStep(zoom,1));
+  ui.locate.onclick = () => showPage(anchor?.clause?.[0]?.page || anchor.page);
+  return {load, position, clear};
 }
 
 const descriptionView = createViewer('description', '상품설명서');
@@ -488,13 +575,13 @@ function locateCapture() {
 function markCapture() {
   const mark = $('webMark');
   const key = noticeSource(selected)?.key || webKey(selected.name);
-  const area = version.webMarks?.[$('section').value]?.[key];
+  const area = !full && version.webMarks?.[section]?.[key];
   mark.hidden = !area;
   if (selected.group !== '거래 조건') {
     const source = noticeSource(selected);
     const missing = source && !version.shots[source.section];
     text('note', missing ? '이 점검에는 해당 구역의 캡처가 없어 관련 화면을 표시합니다.' :
-      !area && $('section').value === source?.section ? '이 캡처에서 해당 문구의 위치를 찾지 못했습니다.' : '');
+      !area && section === source?.section ? '이 캡처에서 해당 문구의 위치를 찾지 못했습니다.' : '');
   }
   $('webLocate').disabled = !area && !version.webMarks?.[captureSection(selected)]?.[key];
   mark.classList.toggle('endLabel', key === 'max');
@@ -507,8 +594,7 @@ function markCapture() {
 }
 $('webLocate').onclick = () => {
   if ($('webMark').hidden) {
-    $('section').value = captureSection(selected);
-    showCapture();
+    showCapture(captureSection(selected));
   } else locateCapture();
 };
 $('snapshot').onload = () => {
@@ -519,26 +605,60 @@ new ResizeObserver(locateCapture).observe($('snapshotLink'));
 
 function zoomCapture(amount) {
   webZoom = amount;
-  $('smaller').disabled = amount <= 100;
-  $('larger').disabled = amount >= 250;
+  $('smaller').disabled = amount <= zoomLevels[0];
+  $('larger').disabled = amount >= zoomLevels.at(-1);
   $('snapshotLink').style.width = amount+'%';
   locateCapture();
   text('magnification', amount+'%');
 }
-function showCapture() {
-  const section = $('section');
-  const src = desk.audit.images[version.shots[section.value]];
-  $('noCapture').hidden = !!src;
-  $('webPaper').hidden = !src;
-  $('snapshot').alt = version.id + ' ' + (section.selectedOptions[0]?.text || '') + ' 캡처';
-  if (src) $('snapshot').src = src;
-  $('webPaper').scrollTo(0,0);
+const captureOrder = ['top','info','rates','maturity','early','history'];
+let sections = [], section = '', full = false;
+
+function showCapture(key, reset = false) {
+  const paper = $('webPaper');
+  section = key;
+  full = key === 'full';
+  const index = sections.indexOf(key);
+  $('webPrev').disabled = index <= 0;
+  $('webNext').disabled = full || index >= sections.length-1;
+  $('webPage').dataset.section = key;
+  text('webPage',full ? '전체' : (index+1)+' / '+sections.length);
+  $('webFull').setAttribute('aria-pressed',String(full));
+  text('webFull',full ? '쪽별 보기' : '전체보기');
+  const src = name => desk.audit.images[version.shots[name]];
+  // Older full-page screenshots were taken with the accordion closed. Keep their
+  // evidence intact and display the saved open sections in order instead.
+  const legacy = full && !version.fullExpanded && sections.length > 0;
+  const keys = legacy ? ['top','info','rates','maturity','early','links','history'].filter(src) : [key];
+  const url = src(keys[0]);
+  $('snapshotLink').querySelectorAll('.moreShot').forEach(el => el.remove());
+  $('noCapture').hidden = !!url;
+  paper.hidden = !url;
+  $('snapshot').alt = version.id + ' 홈페이지 캡처 ' + (full ? '전체' : (index+1)+'쪽');
+  if (url) $('snapshot').src = url;
+  else $('snapshot').removeAttribute('src');
+  for (const name of keys.slice(1)) {
+    const img = new Image();
+    img.className = 'moreShot';
+    img.alt = version.id + ' 저장된 홈페이지 캡처';
+    img.onerror = () => { if (img.isConnected) $('noCapture').hidden = false; };
+    img.src = src(name);
+    $('snapshotLink').append(img);
+  }
+  $('legacyShots').hidden = !legacy;
+  paper.scrollTo(0,0);
   markCapture();
-  zoomCapture(100);
+  zoomCapture(reset ? 100 : webZoom);
 }
-$('section').onchange = showCapture;
-$('smaller').onclick = () => zoomCapture(webZoom-25);
-$('larger').onclick = () => zoomCapture(webZoom+25);
+let lastSection;
+$('webPrev').onclick = () => showCapture(sections[sections.indexOf(section)-1]);
+$('webNext').onclick = () => showCapture(sections[sections.indexOf(section)+1]);
+$('webFull').onclick = () => {
+  if (!full) lastSection = section;
+  showCapture(full ? lastSection : 'full');
+};
+$('smaller').onclick = () => zoomCapture(zoomStep(webZoom,-1));
+$('larger').onclick = () => zoomCapture(zoomStep(webZoom,1));
 $('snapshot').onerror = () => { $('webLocate').disabled = true; $('noCapture').hidden = false; $('webPaper').hidden = true; };
 
 function productURL(row) {
@@ -554,15 +674,11 @@ function showVersion() {
   const audit = desk.audit;
   version = audit.products[$('version').selectedIndex];
   const f = version.fields;
-  for (const option of $('section').options) option.disabled = !version.shots[option.value];
-  const notice = noticeSource(selected);
-  if (notice) {
-    const fallback = ['maturity','early'].includes(notice.section) ? 'rates' : 'info';
-    $('section').value = version.shots[notice.section] ? notice.section : fallback;
-  }
-  if ($('section').selectedOptions[0]?.disabled) {
-    $('section').value = Array.from($('section').options).find(o => !o.disabled)?.value || 'top';
-  }
+  sections = captureOrder.filter(name => desk.audit.images[version.shots[name]]);
+  const requested = captureSection(selected);
+  const fallback = ['maturity','early'].includes(requested) ? 'rates' : 'info';
+  const initial = sections.includes(requested) ? requested : sections.includes(fallback) ? fallback : sections[0];
+  $('webFull').hidden = !sections.length || (!version.shots.full && sections.length < 2);
   const multiple = audit.products.length > 1;
   $('version').hidden = !multiple;
   const alternate = version !== audit.products[0];
@@ -599,7 +715,7 @@ function showVersion() {
   $('homeLink').hidden = !url;
   text('sourceTitle', (url ? ' ' : '홈페이지 ')+'캡처');
   text('note', '기본이율 기준 '+(f.basis || '미확인')+' · 개인별 적용금리는 확정할 수 없습니다.');
-  showCapture();
+  showCapture(initial || 'full', true);
   descriptionView.load(version);
   termsView.load(version);
 }
@@ -624,7 +740,6 @@ function showSources(item, condition) {
   if (captured) {
     $('version').replaceChildren(...desk.audit.products.map((row,i) =>
       new Option((i ? '비교용 · ' : '점검 대상 · ')+row.id,row.id)));
-    $('section').value = captureSection(item);
     showVersion();
     return;
   }
