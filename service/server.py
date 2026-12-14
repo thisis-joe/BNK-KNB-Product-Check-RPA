@@ -1,5 +1,6 @@
 """Local-only runner. Publish a complete result set after the workflow succeeds."""
 import csv
+import fcntl
 import hmac
 import json
 import os
@@ -13,6 +14,7 @@ import threading
 from contextlib import closing
 from datetime import datetime
 from email import policy
+from functools import lru_cache
 from time import monotonic
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -209,25 +211,100 @@ def inspect():
             status.update(message="점검 실패 · 실행 로그 확인")
 
 
+def transmit(mail, documents):
+    try:
+        handoff.send(mail, documents)
+        return "sent", 200
+    except handoff.Unconfirmed:
+        return "unknown", 502
+    except (OSError, ValueError):
+        return "failed", 502
+
+
 def deliver(inspection):
+    match = re.fullmatch(r"([a-f0-9]{32})-([0-9]{10})", inspection or "")
+    if match:
+        return deliver_deposit(*match.groups())
     with lock:
         if (not inspection or inspection != status["inspection"] or status["running"] or status["failed"]
-                or status["delivery"] not in ("idle", "failed") or not attachments or not desk["mail"]["ready"]):
+                or sending or status["delivery"] not in ("idle", "failed") or not attachments or not desk["mail"]["ready"]):
             return 409
         status["delivery"] = "sending"
-    # /api/run and other submissions stay blocked until the SMTP result is known.
     result = "unknown"
     try:
-        handoff.send(desk["mail"], attachments)
-        result, code = "sent", 200
-    except handoff.Unconfirmed:
-        result, code = "unknown", 502
-    except (OSError, ValueError):
-        result, code = "failed", 502
+        result, code = transmit(desk["mail"], attachments)
+        return code
     finally:
         with lock:
             status["delivery"] = result
-    return code
+
+
+def receipt(inspection):
+    return batch.STORE / "mail" / (inspection + ".json")
+
+
+def delivery_state(inspection):
+    # Before SMTP, persist "unknown". A crash must not make a second submission possible.
+    return "sending" if inspection == sending else batch.read(receipt(inspection), "idle")
+
+
+sending = None
+
+
+def available(run, number, preview=False):
+    state = deposit_status(number)
+    if (state["inspection"] != run + "-" + number or state["running"] or state["failed"]
+            or not preview and state["delivery"] not in ("idle", "failed")):
+        return None
+    return state["completed"]
+
+
+# Immutable inspection IDs keep previews, drafts and SMTP on the same PDF bytes.
+@lru_cache(maxsize=64)
+def deposit_bundle(folder, number, completed):
+    result = batch.desk(folder, number)
+    if not result:
+        return None, {}
+    report, checks = handoff.deposit_report(result, completed)
+    docs = handoff.reports(report, checks)
+    if report.get("mail") and not docs:
+        raise OSError("보고서 생성 실패")
+    return report.get("mail"), docs
+
+
+def deliver_deposit(run, number):
+    global sending
+    with lock:
+        completed = available(run, number)
+        if not completed or sending or not handoff.settings()["ready"]:
+            return 409
+    try:
+        mail, docs = deposit_bundle(batch.STORE / run, number, completed)
+        if not docs or not mail["ready"]:
+            return 409
+        inspection = run + "-" + number
+        path = receipt(inspection)
+        path.parent.mkdir(mode=0o700, exist_ok=True)
+        # Generate outside the shared lock, then recheck freshness before submission.
+        with (batch.STORE / "lock").open("a") as ticket:
+            try:
+                fcntl.flock(ticket, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            except BlockingIOError:
+                return 409
+            with lock:
+                if not available(run, number) or status["running"] or status["delivery"] == "sending":
+                    return 409
+                batch.save(path, "unknown")
+                sending = inspection
+            try:
+                result, code = transmit(mail, docs)
+                batch.save(path, result)
+                return code
+            finally:
+                with lock:
+                    sending = None
+    except (OSError, ValueError):
+        return 503
 
 
 def deposit_status(number):
@@ -242,15 +319,16 @@ def deposit_status(number):
     failed = row_failed or (latest.get('state')=='실패' and latest.get('selected') in ('',number))
     if number == batch.PRIMARY and (status['running'] or status['failed'] or status['delivery']=='sending'
                                     or status['completed'] >= entry.get('completed','')):
-        return dict({k:v for k,v in status.items() if k!='log'}, busy=busy)
+        return dict({k:v for k,v in status.items() if k!='log'}, busy=busy or bool(sending))
     progress = active.get('progress',{})
     stage = progress.get('step','작업 준비')+' '+progress.get('detail','')
     if 'done' in progress:
         stage += f"{progress['done']} / {progress['total']}"
     run = entry.get('run')
     ready = run and (entry.get('lastSuccess') or entry.get('shots'))
-    return dict(batch=True,running=running,busy=busy,message=stage if running else '점검 완료',
-                inspection=run+'-'+number if ready else '',delivery='idle',failed=failed,
+    return dict(batch=True,running=running,busy=busy or bool(sending),message=stage if running else '점검 완료',
+                inspection=run+'-'+number if ready else '',failed=failed,
+                delivery=delivery_state(run+'-'+number) if ready else 'idle',
                 historyWarning='',completed=entry.get('lastSuccess') or entry.get('completed',''),
                 error=' · '.join(entry.get('errors',[]) or latest.get('errors',[])) if failed else '')
 
@@ -288,7 +366,7 @@ class Handler(BaseHTTPRequestHandler):
         match = re.fullmatch(r'/api/flow(?:/([a-f0-9]{32}))?',self.path)
         if match:
             view = flow.snapshot(batch.STORE,HISTORY,batch.status(),match[1],status['running'])
-            view['busy'] |= status['running'] or status['delivery']=='sending'
+            view['busy'] |= status['running'] or status['delivery']=='sending' or bool(sending)
             return self.reply(200,json.dumps(view).encode())
         if self.path == '/api/operations':
             return self.reply(200,json.dumps(dict(batch.status(),**orchestrator.status(batch.STORE))).encode())
@@ -303,9 +381,31 @@ class Handler(BaseHTTPRequestHandler):
             if entry and entry.get('run'):
                 body = batch.desk(batch.STORE/entry['run'],number)
                 if body:
+                    completed = entry.get("lastSuccess") or entry["completed"]
+                    report, _ = handoff.deposit_report(body, completed)
+                    body.update(completed=completed, mail=report.get("mail"))
                     sources.bind(batch.STORE/entry['run'], body['audit'], 'batch')
                     return self.reply(200,json.dumps(body).encode())
             return self.reply(404)
+        match = re.fullmatch(r"/(report|draft)/([a-f0-9]{32})-([0-9]{10})", self.path)
+        if match:
+            action, run, number = match.groups()
+            preview = action == "report"
+            with lock:
+                completed = available(run, number, preview)
+            if not completed:
+                return self.reply(404)
+            try:
+                mail, docs = deposit_bundle(batch.STORE / run, number, completed)
+            except (OSError, ValueError):
+                return self.reply(503, "첨부 보고서 생성 실패".encode(), "text/plain; charset=utf-8")
+            with lock:
+                if not docs or not available(run, number, preview):
+                    return self.reply(404)
+            if preview:
+                return self.reply(200, docs[handoff.PDF], "application/pdf")
+            body = handoff.message(mail, docs).as_bytes(policy=policy.SMTP)
+            return self.reply(200, body, "message/rfc822")
         match = re.fullmatch(r'/documents/(inspection|batch)/([a-f0-9]{32})/([0-9]{1,30})\.pdf', self.path)
         if match:
             root = batch.STORE if match[1] == 'batch' else HISTORY.parent / 'rate-runs'
@@ -370,7 +470,7 @@ class Handler(BaseHTTPRequestHandler):
                 return self.reply(400)
             with lock:
                 current = batch.status().get('active')
-                if status['running'] or status['delivery']=='sending' or (current and not current.get('interrupted')):
+                if sending or status['running'] or status['delivery']=='sending' or (current and not current.get('interrupted')):
                     return self.reply(409)
                 run = batch.submit(number)
                 if not run:
@@ -378,7 +478,7 @@ class Handler(BaseHTTPRequestHandler):
             return self.reply(202,json.dumps({'id':run}).encode())
         with lock:
             current = batch.status().get('active')
-            if status["running"] or status["delivery"] == "sending" or (current and not current.get('interrupted')):
+            if sending or status["running"] or status["delivery"] == "sending" or (current and not current.get('interrupted')):
                 return self.reply(409)
             status.update(running=True, log=[], message="점검 시작")
             threading.Thread(target=inspect, daemon=True).start()
