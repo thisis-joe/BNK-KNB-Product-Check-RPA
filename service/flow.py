@@ -130,7 +130,7 @@ def snapshot(store,history,data,requested='',primary_running=False):
             runs.append((file.parent,meta,True,meta.get('running',False)))
     runs.sort(key=lambda entry:(entry[3],entry[1]['start']),reverse=True)
     chosen = next((r for r in runs if not requested or r[1]['id']==requested),None)
-    options = [dict(id=m['id'],precise=p,trigger=m['trigger'],started=m['started'],selected=m['selected'],
+    options = [dict(id=m['id'],precise=p,trigger=m['trigger'],started=m['started'],selected=m['selected'],scope=m.get('scope'),
                     state='진행 중' if active else '중단' if m.get('interrupted') else m.get('state'))
                for _,m,p,active in runs]
     current = details(*chosen) if chosen else None

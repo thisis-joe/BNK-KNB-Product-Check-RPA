@@ -4,7 +4,7 @@ let flowRequest=0, submitting=false, connected=false;
 const stateLabel={waiting:'대기', running:'진행 중', done:'완료', failed:'실패', skipped:'미실행', interrupted:'중단', blocked:'시작 실패'};
 let targetsRequest=0;
 const targetList=$('inspectionTarget');
-const targetNames=new Map();
+const targetNames=new Map(), targetGroups=new Map();
 function enableStart() {
   $('startInspection').disabled=!connected || submitting || flowData?.busy || targetList.disabled;
   label('startInspection',submitting?'요청 중…':flowData?.busy?'점검 중':'점검 실행');
@@ -17,20 +17,23 @@ async function loadTargets() {
   try {
     const products=await read('/api/products');
     if (ticket!==targetsRequest || !ops.open) return;
-    const deposits=products.filter(row=>row.group==='예금');
-    if (!deposits.length) throw Error();
+    if (!products.length) throw Error();
     targetNames.clear();
-    for (const p of deposits) {
+    targetGroups.clear();
+    const options=document.createDocumentFragment();
+    for (const p of products) {
+      targetGroups.set(p.id,p.group);
       targetNames.set(p.id,p.name);
-      targetList.add(new Option(p.name+' · '+p.id,p.id));
+      options.append(new Option('['+p.group+'] '+p.name+' · '+p.id,p.id));
     }
+    targetList.append(options);
     targetList.disabled=false;
   } catch {
-    text('startNotice','예금 목록을 불러오지 못했습니다. 새로고침으로 다시 시도하세요.');
+    text('startNotice','상품 목록을 불러오지 못했습니다. 새로고침으로 다시 시도하세요.');
   }
   enableStart();
 }
-const runLabel=r=>r.precise?'다시 ON 정밀 점검':r.selected?(targetNames.get(r.selected)||'개별 점검')+' · '+r.selected:'예금 전체 점검';
+const runLabel=r=>r.precise?'다시 ON 정밀 점검':r.selected?(targetNames.get(r.selected)||'개별 점검')+' · '+r.selected:r.scope==='all'?'전체 상품 점검':'예금 전체 점검';
 function clock(ms) {
   if (ms==null) return '—';
   const t=Math.max(0,ms);
@@ -99,7 +102,7 @@ $('startInspection').onclick=async()=>{
   if (submitting || $('startInspection').disabled) return;
   const target=targetList.value;
   const headers={'X-Run':'1'};
-  if (target) headers['X-Product']=target;
+  if (target) headers['X-Product']=encodeURIComponent(target);
   text('startNotice','');
   submitting=true;
   $('startInspection').disabled=true;
@@ -202,6 +205,7 @@ function drawFlow(previous) {
 const modules={
   Build:['실행 환경 준비','Verify.csproj','프로젝트 설정과 의존성','UiPath 실행 파일','디스크 여유 공간과 .NET 빌드 로그를 확인하세요.'],
   Load:['워크플로 로드','UiPath.Workflow','XAML 정의','실행 가능한 워크플로','XAML 구문과 활동 참조를 확인하세요.'],
+  PublicAudit:['상품별 공시 수집 및 대조','disclosures.py · PDFKit · Vision','상품번호, 공시 목록과 설명서','상품별 근거, 미확인 항목 및 차이','공시의 제목과 번호, 판매 클래스, 첨부파일 상태를 확인하세요.'],
   DepositCatalog:['예금 목록 대조','deposits.cjs','은행 예금 목록과 저장된 상품번호','점검 대상 및 비교용 번호','공식 목록의 건수와 저장된 상품번호를 확인하세요.'],
   DepositCapture:['홈페이지·첨부 수집','deposits.cjs · Chrome','상품명과 상품번호','홈페이지 캡처, 상품설명서, 특약','상품번호, 제목, 첨부 주소와 Chrome 연결을 확인하세요.'],
   DepositDocuments:['PDF 판독·OCR','documents.swift · Vision','중복을 제외한 첨부 PDF','본문, 페이지 이미지, OCR 텍스트','PDF 손상 여부와 OCR 판독 로그를 확인하세요.'],
@@ -334,6 +338,26 @@ async function renderRules() {
   const selected=targetList.value;
   const panel=$('rulesPane');
   const intro=node('div','','ruleIntro');
+  const group=targetGroups.get(selected);
+  if (selected && group && group!=='예금') {
+    intro.append(node('h3',group+' 점검 기준'),node('p',targetNames.get(selected)+' · '+selected));
+    panel.replaceChildren(intro);
+    const rules={
+      '퇴직연금 수익증권':'펀드명·판매 클래스·운용사가 확인된 설명서의 위험등급을 공시와 비교합니다. 기준가·수익률·설정일은 공시에서 확인합니다.',
+      '퇴직연금 원리금보장':'제공기관과 상품 종류를 확인하고 금리 적용기간과 만기별 DB·DC·IRP 금리 기재 여부를 점검합니다.',
+      '펀드':'펀드코드와 명칭으로 공시를 찾고 간이투자설명서 또는 투자설명서의 위험·목적·수수료·환매·예금자보호 문구를 확인합니다.'
+    };
+    panel.append(node('p',rules[group]||'상품 상세와 대표 첨부에서 항목별 문구를 찾고 발췌에 포함된 수치와 단위를 비교합니다. 문구가 양쪽에 있어도 조건 전체가 같다고 판정하지 않습니다.'));
+    try {
+      const report=await read('/api/deposits/'+encodeURIComponent(selected)+'/desk');
+      if (request!==rulesRequest || !ops.open || opsTab!=='rules') return;
+      for (const check of report.public.checks) panel.append(node('p',check.label+' · '+check.status));
+    } catch {
+      if (request===rulesRequest) intro.append(node('p','저장된 점검 사례가 없습니다.'));
+    }
+    return;
+  }
+  if (!selected) intro.append(node('h3','전체 상품 점검 기준'),node('p','상품군별로 공시·첨부를 확인합니다. 점검 대상에서 상품을 선택하면 해당 기준과 결과를 볼 수 있습니다.'));
   intro.append(node('h3','예금 점검 기준'),node('p','거래 조건 7개 · 필수 안내 10개 · 제·개정일과 첨부 검증'));
   const example=node('p','저장된 점검 사례를 불러오는 중…','ruleExample');
   intro.append(example);
@@ -341,7 +365,7 @@ async function renderRules() {
   let data, evidence;
   try {
     const snapshot=await read('/api/operations');
-    const id=selected || (snapshot.rows[enabledProduct]?enabledProduct:Object.keys(snapshot.rows)[0]);
+    const id=selected || enabledProduct;
     evidence=snapshot.rows[id];
     if (evidence?.run && (evidence.lastSuccess || evidence.shots)) {
       data=await read('/api/deposits/'+id+'/desk');

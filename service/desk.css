@@ -339,3 +339,15 @@ footer .row{justify-content:flex-end;flex-wrap:wrap}
   #monitoring{padding:12px 2px}
   #ops .tabs{gap:12px}
 }
+
+.publicActions{margin:20px 0 12px;flex-wrap:wrap;gap:12px 22px}
+.publicActions a{font-weight:650;text-decoration:underline;text-underline-offset:4px}
+#publicNote{font-size:14px;max-width:90ch}
+#publicChecks{margin-top:18px;display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,420px),1fr));gap:14px}
+#publicChecks article{border:1px solid var(--line);border-radius:12px;padding:18px;min-width:0}
+#publicChecks .row{justify-content:space-between;flex-wrap:wrap;margin-bottom:10px}
+#publicChecks span{font-size:13px;border-radius:6px;padding:3px 8px;font-weight:650}
+#publicChecks .needsCheck{color:var(--amber);background:#fff2da}
+#publicChecks .checked{color:var(--green);background:#eef8f4}
+#publicChecks p{font-size:14px;display:flex;gap:12px;margin-top:8px;white-space:normal}
+#publicChecks strong{flex:none;color:var(--ink)}

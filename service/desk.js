@@ -8,7 +8,7 @@ let desk, state, selected, timer, generation = 0;
 let posting = false, requestError = false, online = false, opsRequest = 0;
 const enabledProduct = '0000211861';
 let productId = enabledProduct, deposit = true, legacy = false, chooseProduct;
-const endpoint = () => '/api/deposits/' + productId;
+const endpoint = () => '/api/deposits/' + encodeURIComponent(productId);
 const reviews = () => desk.items.filter(item => item.pending);
 const currentResult = () => desk && state?.inspection === desk.id &&
   (desk.batch ? desk.audit?.products?.[0]?.id === productId : productId === enabledProduct);
@@ -21,7 +21,7 @@ async function read(path) {
 }
 function showProduct() {
   const available = deposit;
-  $('alert').hidden = !available || !$('alert').textContent;
+  $('alert').hidden = !$('alert').textContent;
   $('intro').hidden = !available || !!desk;
   $('desk').hidden = !available || !desk;
   $('other').hidden = available;
@@ -105,13 +105,21 @@ async function loadProducts() {
       if ($('audit').open) $('audit').close();
       const changed = productId !== id;
       productId = id;
-      deposit = product.group === '예금' && (!legacy || id === enabledProduct);
+      deposit = product.group === '예금';
       if (changed) {
         ++generation;
         clearTimeout(timer);
         state = desk = selected = version = null;
-        $('run').disabled = $('rerun').disabled = $('notify').disabled = true;
+        $('publicRun').disabled = $('run').disabled = $('rerun').disabled = $('notify').disabled = true;
         text('progress','점검 내역 조회 중…');
+        label('publicRun','점검 실행');
+        text('publicProgress','점검 내역 조회 중…');
+        $('publicChecks').replaceChildren();
+        $('publicReport').hidden = true;
+        for (const id of ['publicSource','publicPdf']) {
+          $(id).hidden = true;
+          $(id).removeAttribute('href');
+        }
         alertUser('');
         for (const el of document.querySelectorAll('#intro h1, #desk h1')) el.textContent = product.name;
         text('deskNumber', product.id);
@@ -125,12 +133,10 @@ async function loadProducts() {
       if (id !== enabledProduct) {
         text('category', product.group);
         text('productName', product.name);
-        const source = product.group === '펀드' ? '펀드 운용보고서 및 설명서' : '금융상품몰';
-        const code = /^(?:\d{10}|[A-Z0-9]{12})$/.test(product.id) ? ' · ' + product.id : '';
-        text('reference', '경남은행 ' + source + code + ' · 2026.12.13 수집');
+        text('reference',product.id);
       }
       showProduct();
-      if (changed && deposit) return poll();
+      if (changed) return poll();
     }
     chooseProduct = choose;
     search.onclick = () => expand(true);
@@ -187,7 +193,7 @@ async function loadProducts() {
 }
 function alertUser(value) {
   text('alert', value);
-  $('alert').hidden = !deposit || !value;
+  $('alert').hidden = !value;
 }
 let webZoom = 100, version = null;
 
@@ -963,8 +969,8 @@ const duration = value => value >= 60 ? Math.floor(value/60)+'분 '+Math.round(v
 const matchesScope = {
   all: () => true,
   failed: row => row.state==='failed',
-  diff: row => row.issues.some(v => /금리 차이|상단 기본과 표 약정의 차이/.test(v)),
-  docs: row => row.files.length<2 || row.issues.some(v=>v.includes('표제'))
+  diff: row => row.issues.some(v => /금리 차이|상단 기본과 표 약정의 차이| · 차이$|수치 확인 필요/.test(v)),
+  docs: row => row.public ? row.group!=='퇴직연금 원리금보장' && (!row.files.length || row.issues.some(v=>v.startsWith('설명서'))) : row.files.length<2 || row.issues.some(v=>v.includes('표제'))
 };
 function priority(row) {
   return matchesScope.failed(row) ? 0 : matchesScope.diff(row) ? 1 : matchesScope.docs(row) ? 2 : 3;
@@ -984,7 +990,7 @@ function renderQueue() {
     button.setAttribute('aria-pressed',String(scope===name));
     button.querySelector('b').textContent = rows.filter(matchesScope[name]).length;
   }
-  const list = rows.filter(row=>matchesScope[scope](row) && searchKey(row.name+row.id).includes(query));
+  const list = rows.filter(row=>matchesScope[scope](row) && searchKey(row.name+row.id+(row.group||'예금')).includes(query));
   list.sort((a,b)=>priority(a)-priority(b));
   text('queueLabel','최신 결과 · '+list.length+'건');
   text('noJobs',list.length ? '' : rows.length ? '해당 조건의 상품이 없습니다.' : '첫 점검 결과를 기다리고 있습니다.');
@@ -992,11 +998,11 @@ function renderQueue() {
     const line = node('div','','caseRow');
     line.setAttribute('role','listitem');
     const title = node('div','');
-    title.append(node('strong',row.name),node('small',row.id+' · 캡처 '+row.shots+'장'));
+    title.append(node('strong',row.name),node('small',row.public ? row.group+' · '+row.id : row.id+' · 캡처 '+row.shots+'장'));
     const detail = node('div','');
     const issue = priority(row);
-    const badge = ['기술 실패','금리 차이','첨부 확인','조건 검토'][issue];
-    const reason = row.errors[0] || (issue===2 ? row.issues.find(v=>/링크|표제|후보/.test(v)) : row.issues[0]);
+    const badge = ['기술 실패',row.public?'수치 검토':'금리 차이','첨부 확인','조건 검토'][issue];
+    const reason = row.errors[0] || (issue===2 && !row.public ? row.issues.find(v=>/링크|표제|후보/.test(v)) : row.issues[0]);
     detail.append(node('span',row.state==='ok'?'완료':badge,'tag '+(issue===0?'fault':row.state==='ok'?'':'review')),
       node('span',reason?.replace(/^금리 차이 · /,'') || '검토 항목 없음'));
     detail.append(node('small',(issue===0 ? '최근 성공 '+(row.lastSuccess||'없음') : row.completed)+
@@ -1007,7 +1013,7 @@ function renderQueue() {
       if (issue===0) {
         action.disabled = true;
         try {
-          const response = await fetch('/api/deposits',{method:'POST',headers:{'X-Run':'1','X-Product':row.id}});
+          const response = await fetch('/api/deposits',{method:'POST',headers:{'X-Run':'1','X-Product':encodeURIComponent(row.id)}});
           if (!response.ok) throw Error();
           text('hint',row.name+' 재시도를 요청했습니다.');
           await loadOps('overview',true);
@@ -1020,6 +1026,11 @@ function renderQueue() {
       ops.close();
       await chooseProduct(row.id);
       if (productId!==row.id || !desk) return;
+      if (row.public) {
+        $('publicRun').focus();
+        $('other').scrollIntoView({block:'start'});
+        return;
+      }
       selected = desk.items.find(item=>item.group==='거래 조건' && item.pending) || desk.items[0];
       filter(category(selected));
       $('evidenceTitle').focus({preventScroll:true});
@@ -1045,7 +1056,7 @@ function overview(data,refresh) {
     text('runtime',[p.name,p.detail,p.total ? p.done+' / '+p.total+'건 수집 · 남은 '+(p.total-p.done)+'건' : '',duration(elapsed)+' 경과'].filter(Boolean).join(' · '));
   } else {
     text('recent',full?'최근 전수 점검 '+full.state+' · '+full.trigger:'전수 점검 기록 없음');
-    text('runtime',full ? full.started+' ~ '+full.completed.slice(11)+' · '+duration(full.duration) : '예금 전체 점검을 실행하면 이곳에 표시됩니다.');
+    text('runtime',full ? full.started+' ~ '+full.completed.slice(11)+' · '+duration(full.duration) : '전체 상품 점검을 실행하면 이곳에 표시됩니다.');
   }
   const last = data.history[0];
   const issues = [...new Set([...(last?.errors||[]),...(full?.errors||[]),...(scheduledToday?scheduled.errors:[])])];
@@ -1053,7 +1064,7 @@ function overview(data,refresh) {
   text('jobIssue',issues.join(' · '));
   const rows = Object.values(data.rows);
   const count = type=>rows.filter(r=>r.files.includes(type)).length;
-  text('coverage','상품별 최신 원문 · 캡처 '+rows.reduce((n,r)=>n+r.shots,0)+'장 · 설명서 '+count('description')+'건 · 특약 '+count('terms')+'건 · 비교용 번호 제외');
+  text('coverage','상품별 최신 원문 · 예금 캡처 '+rows.reduce((n,r)=>n+r.shots,0)+'장 · 설명서 등 PDF '+count('description')+'건 · 특약 '+count('terms')+'건 · 비교용 번호 제외');
   const changed = !refresh || lastOps?.history[0]?.id!==last?.id || lastOps?.active?.id!==job?.id;
   lastOps = data;
   if (changed) renderQueue();
@@ -1082,7 +1093,7 @@ async function loadOps(tab,refresh=false) {
       if (request!==opsRequest || !ops.open) return;
       const panel = $('log');
       const follow = !refresh || panel.scrollHeight-panel.scrollTop-panel.clientHeight<30;
-      text('hint',primary?'다시 ON 정밀 점검':'예금 점검의 최근 실행 로그 · 최대 300줄');
+      text('hint',primary?'다시 ON 정밀 점검':'상품 점검의 최근 실행 로그 · 최대 300줄');
       text('log',data.join('\n')||'아직 기록된 로그가 없습니다.');
       if (follow) panel.scrollTop = panel.scrollHeight;
       return;
@@ -1108,7 +1119,7 @@ async function loadOps(tab,refresh=false) {
           row.insertCell().textContent = value;
         return row;
       }));
-      text('hint',history.length?'최근 예금 점검 30회와 다시 ON 정밀 점검 20회까지 표시합니다.':'아직 실행 이력이 없습니다.');
+      text('hint',history.length?'최근 상품 점검 30회와 다시 ON 정밀 점검 20회까지 표시합니다.':'아직 실행 이력이 없습니다.');
     }
   } catch {
     if (request!==opsRequest) return;
@@ -1139,6 +1150,52 @@ for (const button of $('totals').children) button.onclick = () => {
   renderQueue();
 };
 
+function displayPublic(s,prev,disabled) {
+  const report = desk?.public;
+  $('publicRun').disabled = disabled;
+  label('publicRun',s.running ? '점검 중…' : s.failed || report ? '다시 점검' : '점검 실행');
+  const previous = s.failed && report && !report.errors.length;
+  text('reference',productId+(report ? ' · '+(previous?'직전 성공 ':'')+s.completed : ''));
+  text('publicProgress',s.running ? s.message : s.busy ? '다른 상품 점검 중' :
+    report || s.failed ? '' : '점검 실행을 누르면 최신 공시를 수집하고 상품별 항목을 확인합니다.');
+  $('publicReport').hidden = !report;
+  if (!report || prev?.inspection===s.inspection) return;
+  for (const [id,url] of [['publicSource',report.url],['publicPdf',report.pdfUrl]]) {
+    $(id).hidden = !url;
+    if (url) $(id).href = url;
+    else $(id).removeAttribute('href');
+  }
+  const pending = c => c.status.includes('확인 필요') || c.status==='차이';
+  const count = report.checks.filter(pending).length;
+  const prefix = report.errors.length ? '일부 자료 미확인' : '자동 점검 결과';
+  text('publicHeading',prefix+' · '+report.checks.length+'항목'+(count?' 중 '+count+'건 확인 필요':''));
+  const pdf = report.pdfUrl ? report.filename+' · '+report.pageCount+'쪽'+
+    (report.ocr.length?' · 이미지 인식 '+report.ocr.join(', ')+'쪽':'') : '';
+  const notes = [pdf];
+  if (report.checks.some(c=>c.status==='공시 확인')) notes.push('공시 확인 항목은 은행 홈페이지에서만 확인했습니다.');
+  if (report.checks.some(c=>c.status==='양쪽 기재' || c.status.includes('수치'))) {
+    notes.push('두 자료에서 찾은 문구와 수치는 적용 조건까지 같은지 확인해 주세요.');
+  }
+  if (report.group==='펀드') notes.push('문구 확인은 설명서에 해당 표현이 있다는 뜻입니다.');
+  if (report.group==='퇴직연금 원리금보장') notes.push('공시 적용기간과 만기별 금리 기재 여부를 점검했습니다.');
+  text('publicNote',notes.filter(Boolean).join(' '));
+  const items = report.checks.map(c=>{
+    const card = node('article','');
+    const head = node('div','','row');
+    head.append(node('h3',c.label==='최근6개월수익률'?'최근 6개월 수익률':c.label),node('span',c.status,pending(c)?'needsCheck':'checked'));
+    card.append(head);
+    for (const [name,value] of [['공시',c.web],['첨부',c.doc]]) {
+      if (!value) continue;
+      const line = node('p','');
+      line.append(node('strong',name),document.createTextNode(value));
+      card.append(line);
+    }
+    if (!c.web && !c.doc) card.append(node('p','해당 항목을 원문에서 찾지 못했습니다.'));
+    return card;
+  });
+  $('publicChecks').replaceChildren(...items);
+}
+
 function display(s) {
   const prev = state;
   state = s;
@@ -1147,10 +1204,11 @@ function display(s) {
   $('run').disabled = $('rerun').disabled = disabled;
   showProduct();
   alertUser(s.failed && !s.running ? '점검 오류 · ' + (s.error || '') + ' ' +
-    (desk ? '직전 성공 결과를 표시합니다. ' : '') + '다시 점검하거나 RPA 담당자에게 문의하세요.' : '');
+    (desk && !desk.public?.errors.length ? '직전 성공 결과를 표시합니다. ' : '') + '다시 점검하거나 RPA 담당자에게 문의하세요.' : '');
   text('warning', s.historyWarning);
   const stage = s.message.includes('UiPath') ? '공식 자료를 수집하고 있습니다.' : s.message;
   if (ops.open && opsTab!=='flow' && opsTab!=='rules' && (s.running || prev?.running || prev?.inspection !== s.inspection)) loadOps(opsTab, true);
+  if (!deposit) return displayPublic(s,prev,disabled);
   if (!desk) {
     label('run', s.running ? '점검 중…' : s.failed ? '다시 점검' : '점검 실행');
     text('progress', s.running ? stage : s.busy ? '다른 상품 점검 중' : '');
@@ -1178,7 +1236,6 @@ function display(s) {
 }
 async function poll() {
   clearTimeout(timer);
-  if (!deposit) return;
   const seq = ++generation;
   try {
     const s = await read(productId===enabledProduct ? '/api/status' : endpoint());
@@ -1198,21 +1255,20 @@ async function poll() {
     if (seq !== generation) return;
     online = false;
     alertUser('서비스 연결이 끊겼습니다. 자동으로 다시 연결합니다.');
-    $('run').disabled = $('rerun').disabled = $('notify').disabled = true;
+    $('publicRun').disabled = $('run').disabled = $('rerun').disabled = $('notify').disabled = true;
     if (mail.open) renderMail();
   } finally {
-    if (seq === generation && deposit) timer = setTimeout(poll, state?.running || state?.delivery === 'sending' ? 850 : 3000);
+    if (seq === generation) timer = setTimeout(poll, state?.running || state?.delivery === 'sending' ? 850 : 3000);
   }
 }
-$('run').onclick = $('rerun').onclick = async () => {
-  if (!deposit) return;
+$('publicRun').onclick = $('run').onclick = $('rerun').onclick = async () => {
   const target = productId;
-  $('run').disabled = $('rerun').disabled = $('notify').disabled = true;
+  $('publicRun').disabled = $('run').disabled = $('rerun').disabled = $('notify').disabled = true;
   clearTimeout(timer);
   ++generation;
   try {
     const response = await fetch(target===enabledProduct ? '/api/run' : '/api/deposits',
-      {method:'POST', headers:{'X-Run':'1','X-Product':target}});
+      {method:'POST', headers:{'X-Run':'1','X-Product':encodeURIComponent(target)}});
     if (target!==productId) return;
     if (!response.ok && response.status !== 409) throw Error();
   } catch {
