@@ -79,6 +79,9 @@ async function verify(browser) {
   await input.press('ArrowDown');
   await input.press('ArrowDown');
   assert.equal(await input.getAttribute('aria-activedescendant'), await options.nth(1).getAttribute('id'));
+  const statusPath = new URL('/api/deposits/0000210872',base).href;
+  const saved = await (await page.request.get(statusPath)).json();
+  await page.route(statusPath, route=>route.fulfill({json:{...saved,running:true,message:'공시 수집'}}));
   await input.press('Enter');
   assert.equal(await page.textContent('#productName'), 'The든든예금(시즌2)');
   assert(!await visible('#productPopup'));
@@ -86,7 +89,14 @@ async function verify(browser) {
   assert.equal(await page.textContent('#desk h1'),'The든든예금(시즌2)');
   assert((await page.getAttribute('#snapshot','src')).includes('0000210872-'));
   assert.notEqual(await page.textContent('#phrase'),phrase);
-  for (const id of ['intro','notify','mail','draft','send']) {
+  assert(await visible('#notify'));
+  assert(await page.isDisabled('#notify'));
+  await page.unroute(statusPath);
+  await page.waitForSelector('#notify:enabled');
+  assert.equal(await page.locator('#returnHome, #back').count(),0);
+  assert.equal(await page.textContent('#body'),'');
+  assert.equal(await page.getAttribute('#report','href'),null);
+  for (const id of ['intro','mail','draft','send']) {
     assert(!await visible('#' + id), id);
   }
   assert.equal(await input.inputValue(), '예금');
@@ -103,7 +113,7 @@ async function verify(browser) {
   assert.equal(await input.getAttribute('aria-activedescendant'), await options.last().getAttribute('id'));
   await input.press('Tab');
   assert(!await visible('#productPopup'));
-  await page.click('#returnHome');
+  await home.click();
   await page.waitForSelector('#notify:visible');
   await page.click('#matched');
   assert.equal(await page.getAttribute('#matched','aria-pressed'), 'true');

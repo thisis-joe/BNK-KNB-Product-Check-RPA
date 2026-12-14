@@ -10,7 +10,9 @@ const enabledProduct = '0000211861';
 let productId = enabledProduct, deposit = true, legacy = false, chooseProduct;
 const endpoint = () => '/api/deposits/' + productId;
 const reviews = () => desk.items.filter(item => item.pending);
-const blocked = () => productId !== enabledProduct || !online || posting || state.running || state.failed || state.inspection !== desk.id;
+const currentResult = () => desk && state?.inspection === desk.id &&
+  (desk.batch ? desk.audit?.products?.[0]?.id === productId : productId === enabledProduct);
+const blocked = () => !currentResult() || !online || posting || state.running || state.failed;
 
 async function read(path) {
   const response = await fetch(path);
@@ -99,7 +101,7 @@ async function loadProducts() {
     function choose(id) {
       const product = byId.get(id);
       if (!product) return;
-      if (mail.open) mail.close();
+      clearMail();
       if ($('audit').open) $('audit').close();
       const changed = productId !== id;
       productId = id;
@@ -113,7 +115,6 @@ async function loadProducts() {
         alertUser('');
         for (const el of document.querySelectorAll('#intro h1, #desk h1')) el.textContent = product.name;
         text('deskNumber', product.id);
-        $('returnHome').hidden = id === enabledProduct;
         clearCapture();
         descriptionView.clear();
         termsView.clear();
@@ -132,7 +133,6 @@ async function loadProducts() {
       if (changed && deposit) return poll();
     }
     chooseProduct = choose;
-    $('returnHome').onclick = () => choose(enabledProduct);
     search.onclick = () => expand(true);
     function updateResults() {
       expand(true);
@@ -179,7 +179,6 @@ async function loadProducts() {
       const option = event.target.closest('[role=option]');
       if (option) choose(option.dataset.id);
     };
-    $('back').onclick = () => { choose(enabledProduct); search.focus(); };
     render();
     search.disabled = group.disabled = toggle.disabled = false;
   } catch {
@@ -895,8 +894,37 @@ for (const dialog of [mail, ops, $('audit')]) {
   dialog.onpointerdown = event => { backdrop = outside(event); };
   dialog.onclick = event => { if (backdrop && outside(event)) dialog.close(); };
 }
+// Batch inspections have no SMTP delivery record or individual report attachments.
+function batchMail() {
+  const items = reviews();
+  return {
+    subject:'[확인 요청] '+desk.product+' · '+productId+' · '+items.length+'건',
+    body:['안녕하세요. 상품 담당자님,','',
+      desk.product+' (상품번호 '+productId+') 상담을 위해 아래 '+items.length+'건의 확인을 요청드립니다.',
+      '점검 완료 '+state.completed+'  |  조회일 '+desk.date+'  |  설명서 작성일 '+desk.edition,'',
+      ...items.map((item,i) => (i+1)+'. '+item.group+' · '+itemTitle(item.name)+' — '+(item.why || item.state)),
+      '','고객에게 안내할 내용과 자료 수정이 필요한지 회신 부탁드립니다.','감사합니다.'].join('\n')
+  };
+}
+
+function draftURL(message) {
+  const encode = value => btoa(String.fromCharCode(...new TextEncoder().encode(value)));
+  const subject = message.subject.match(/.{1,10}/gu).map(part => '=?UTF-8?B?'+encode(part)+'?=').join('\r\n ');
+  const body = encode(message.body.replace(/\r?\n/g,'\r\n')).match(/.{1,76}/g).join('\r\n');
+  const eml = ['X-Unsent: 1','Subject: '+subject,'MIME-Version: 1.0','Content-Type: text/plain; charset=UTF-8',
+    'Content-Transfer-Encoding: base64','',body,''].join('\r\n');
+  return URL.createObjectURL(new Blob([eml],{type:'message/rfc822'}));
+}
+function clearMail() {
+  if (mail.open) mail.close();
+  if ($('draft').protocol === 'blob:') URL.revokeObjectURL($('draft').href);
+  for (const id of ['draft','report']) $(id).removeAttribute('href');
+  for (const id of ['subject','body','recipient','sender','csv','report','notice']) text(id,'');
+}
+mail.addEventListener('close', () => { if (!mail.open) clearMail(); });
+
 function renderMail() {
-  const m = desk.mail;
+  const m = desk.batch ? {} : desk.mail;
   const locked = blocked() || !['idle', 'failed'].includes(state.delivery) || !!m.error;
   $('send').hidden = !m.ready || ['sent', 'unknown'].includes(state.delivery);
   $('send').disabled = locked;
@@ -908,31 +936,37 @@ function renderMail() {
     unknown:'접수 여부를 확인할 수 없습니다. 중복 발송을 막기 위해 재전송을 중지했습니다. 담당자에게 수신 여부를 확인하세요.',
     failed:'발송에 실패했습니다. 메일 설정을 확인한 뒤 다시 시도하거나 초안을 저장하세요.'
   };
-  const normal = m.ready ? '확인 필요 항목 전체를 한 통의 메일로 보냅니다.' :
+  const normal = desk.batch ? '초안(.eml)을 저장한 뒤 메일 앱에서 상품 담당자 주소를 입력해 보내세요.' : m.ready ? '확인 필요 항목 전체를 한 통의 메일로 보냅니다.' :
     '자동 발송이 설정되지 않았습니다. 첨부가 포함된 초안(.eml)을 메일 앱에서 열어 수신자를 확인하고 보내세요.';
   text('notice', !online ? '연결이 끊겼습니다. 복구 후 발송 상태를 확인하세요.' :
     posting ? '메일을 보내고 있습니다.' : blocked() ? '현재 이 결과로는 발송할 수 없습니다. 최신 점검을 확인하세요.' :
     m.error || notices[state.delivery] || (requestError ? '발송 요청을 확인하지 못했습니다. 현재 접수된 내역이 없습니다.' : normal));
 }
 $('notify').onclick = () => {
-  if (productId !== enabledProduct || !desk?.mail) return;
-  const m = desk.mail;
+  if (!currentResult() || $('notify').disabled || !reviews().length) return;
+  const m = desk.batch ? batchMail() : desk.mail;
   $('sender').hidden = $('from').hidden = !m.sender;
   text('sender', m.sender);
   text('recipient', m.to || '상품 담당자 · 메일 앱에서 주소 입력');
   text('subject', m.subject);
   text('body', m.body);
-  $('files').hidden = !!m.error;
-  text('csv', m.attachments[0]);
-  text('report', m.attachments[1] + ' ↗');
-  $('report').href = '/report/' + desk.id;
-  $('draft').href = '/draft/' + desk.id;
+  $('fileLabel').hidden = $('files').hidden = desk.batch || !!m.error;
+  if (desk.batch) {
+    $('draft').href = draftURL(m);
+    $('draft').download = '상품확인요청-'+productId+'.eml';
+  } else {
+    text('csv', m.attachments[0]);
+    text('report', m.attachments[1] + ' ↗');
+    $('report').href = '/report/' + desk.id;
+    $('draft').href = '/draft/' + desk.id;
+    $('draft').download = 'BNK-KNB-Product-Check-RPA.eml';
+  }
   renderMail();
   mail.showModal();
   mail.querySelector('.letter').scrollTop = 0;
 };
 $('send').onclick = async () => {
-  if (blocked() || !desk.mail.ready || $('send').disabled) return;
+  if (blocked() || desk.batch || !desk.mail?.ready || $('send').disabled) return;
   posting = true;
   requestError = false;
   renderMail();
@@ -1148,8 +1182,9 @@ function display(s) {
   text('state', s.running ? stage : s.failed ? '이전 결과' : '점검 완료');
   $('state').className = s.running ? 'busy' : s.failed ? 'old' : '';
   label('rerun', s.running ? '점검 중…' : '다시 점검');
-  $('notify').hidden = !desk.mail || !reviews().length;
+  $('notify').hidden = !currentResult() || !(desk.batch || desk.mail) || !reviews().length;
   $('notify').disabled = s.running || s.failed;
+  $('notify').title = s.running ? '점검이 끝나면 안내할 수 있습니다.' : s.failed ? '다시 점검한 후 안내할 수 있습니다.' : '';
   label('notify', ({sending:'메일 발송 중…',sent:'발송 내역 보기',unknown:'발송 상태 확인'})[s.delivery] || '담당자에게 안내');
   text('requestInfo', s.running || s.failed ? '' : ({sent:'담당자 확인 요청을 메일 서버가 접수했습니다.',
     unknown:'메일 접수 여부를 담당자에게 확인하세요.',failed:'담당자 메일 발송에 실패했습니다.'})[s.delivery] || '');
@@ -1167,7 +1202,7 @@ async function poll() {
       const next = s.inspection ? await read(s.batch ? endpoint()+'/desk' : '/api/desk') : null;
       if (seq !== generation) return;
       if (next && next.id !== s.inspection) return;
-      if (mail.open) mail.close();
+      clearMail();
       if ($('audit').open) $('audit').close();
       desk = next;
       requestError = false;

@@ -294,7 +294,7 @@ const {readFile} = require('node:fs/promises');
     assert(await page.isDisabled('#termsLocate'));
     assert.equal(await page.textContent('#termsAnchorNote'),'위치 미확인');
     assert(!await page.isVisible('#termsMark'));
-    assert(!await page.isVisible('#notify'));
+    assert(await page.isVisible('#notify'));
 
     // Re-index the exact archived PDF. Exercise article boundaries across page breaks
     // even if the running service has an older in-memory location cache.

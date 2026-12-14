@@ -70,7 +70,6 @@ main{padding-block:22px}
 #other{padding:clamp(18px,4vw,44px)}
 #other h1{margin:6px 0}
 #other h2{font-size:19px;margin:24px 0 6px;padding-top:20px;border-top:1px solid var(--line)}
-#back{margin-top:20px;color:var(--brand)}
 #intro{max-width:970px;margin:clamp(16px,11vh,140px) auto 0;display:flex;align-items:center;justify-content:space-between;padding:clamp(24px,5vw,70px);gap:30px}
 .kicker{font-size:14px;color:var(--brand);font-weight:700}
 #intro h1{font-size:clamp(23px,3vw,33px);margin:10px 0 16px}

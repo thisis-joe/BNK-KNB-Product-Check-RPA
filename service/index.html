@@ -62,7 +62,6 @@
     <p id="reference"></p>
     <h2>자동 점검 자료 미등록</h2>
     <p>이 상품은 목록에서 조회할 수 있습니다. 상품별 설명서와 점검 기준이 등록되면 원문 대조와 상담 문구를 확인할 수 있습니다.</p>
-    <button id="back">다시 ON 정기예금으로 돌아가기</button>
   </section>
   <section class="panel" id="intro">
     <div>
@@ -102,7 +101,6 @@
         <p class="row meta"><strong id="state" role="status"></strong><span id="stamp"></span></p>
       </div>
       <div class="row actions">
-        <button id="returnHome" hidden>기본 상품</button>
         <button id="rerun"><svg aria-hidden="true"><use href="#refresh"/></svg><span>다시 점검</span></button>
         <button id="notify" class="primary" aria-haspopup="dialog"><svg aria-hidden="true"><use href="#mailIcon"/></svg><span>담당자에게 안내</span></button>
       </div>
@@ -276,7 +274,7 @@
       <dt id="from">보내는 사람</dt><dd id="sender"></dd>
       <dt>받는 사람</dt><dd id="recipient"></dd>
       <dt>제목</dt><dd id="subject"></dd>
-      <dt>첨부</dt><dd class="row" id="files"><span id="csv"></span><a id="report" target="_blank" rel="noopener"></a></dd>
+      <dt id="fileLabel">첨부</dt><dd class="row" id="files"><span id="csv"></span><a id="report" target="_blank" rel="noopener"></a></dd>
     </dl>
     <p id="body"></p>
   </div>

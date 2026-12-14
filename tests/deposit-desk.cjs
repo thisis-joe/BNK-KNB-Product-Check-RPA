@@ -63,7 +63,7 @@ const base = process.env.BASE || 'http://127.0.0.1:8769/';
     await page.waitForFunction(()=>document.querySelector('#termsPage').textContent==='2 / 2');
     await page.locator('#termsImage2').evaluate(im=>im.decode());
     assert.equal(await page.textContent('#termsPage'),'2 / 2');
-    assert(!await page.isVisible('#notify'));
+    assert(await page.isVisible('#notify'));
     await page.setViewportSize({width:390,height:840});
     for (const row of rows) {
       await page.fill('#find',row.name);
@@ -98,7 +98,26 @@ const base = process.env.BASE || 'http://127.0.0.1:8769/';
       }
       assert.equal(await page.locator('.switch b').evaluateAll(ns=>ns.reduce((n,b)=>n+Number(b.textContent),0)),17);
       assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),row.id);
-      if (row.id!=='0000211861') assert(!await page.isVisible('#notify'));
+      const count=Number(await page.textContent('#pending b'));
+      assert.equal(await page.isVisible('#notify'),count>0);
+      if (count) {
+        await page.click('#notify');
+        assert((await page.innerText('#subject')).includes(row.id));
+        assert((await page.innerText('#body')).includes(row.name));
+        assert.equal((await page.innerText('#body')).match(/^\d+\. /gm)?.length,count);
+        assert(!await page.isVisible('#send'));
+        assert(!await page.isVisible('#files'));
+        assert.equal(await page.getAttribute('#report','href'),null);
+        assert(await page.isVisible('#draft'));
+        if (row.id==='0000210872') {
+          const [download]=await Promise.all([page.waitForEvent('download'),page.click('#draft')]);
+          const eml=await require('node:fs/promises').readFile(await download.path(),'utf8');
+          assert.match(eml,/^X-Unsent: 1/);
+          assert.doesNotMatch(eml,/^(To|From|Cc|Bcc):/mi);
+          assert.equal(Buffer.from(eml.split('\r\n\r\n')[1],'base64').toString().replaceAll('\r',''),await page.textContent('#body'));
+        }
+        await page.keyboard.press('Escape');
+      }
     }
     await page.fill('#find','담보대출');
     await page.locator('#product [role=option]').first().click();
