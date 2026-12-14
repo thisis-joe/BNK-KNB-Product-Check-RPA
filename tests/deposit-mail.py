@@ -89,6 +89,45 @@ class DepositMail(unittest.TestCase):
         self.assertEqual(server.deposit_status(self.second)["delivery"], "idle")
         self.smtp.send_message.assert_called_once()
 
+    def test_public_handoff(self):
+        from hashlib import sha256
+        from urllib.parse import quote
+        folder = batch.STORE / self.run_id / "results"
+        folder.mkdir()
+        for number, status in (("0000208870", "일치"), ("KR5370199261", "확인 필요"),
+                               ("pension-B031-디폴트옵션 정기예금", "3개 금리 확인")):
+            product = next(p for p in batch.products() if p["id"] == number)
+            check = dict(label="투자등급", web="투자등급 높은위험(2등급)", doc="1쪽 · 투자위험등급 2등급", status=status)
+            if number.startswith("pension"):
+                check.update(label="3개월 예정 적용금리(%)", web="DB 2.86 · DC 2.76 · IRP 2.76", doc="")
+            row = dict(product, checks=[check], errors=[], url="https://m.knbank.co.kr/")
+            batch.save(folder / (sha256(number.encode()).hexdigest()+".json"), row)
+            entry = batch.public_summary(row, folder.parent, "2026-12-14", {})
+            self.index["rows"][number] = entry
+            batch.save(batch.STORE / "index.json", self.index)
+            data = json.loads(self.get("/api/deposits/"+quote(number)+"/desk")[1])
+            script = data["items"][0]["script"]
+            self.assertIn("고객님", script)
+            if status == "일치":
+                self.assertIn("2등급", script)
+            elif status == "확인 필요":
+                self.assertNotIn("2등급", script)
+            else:
+                self.assertIn("DB 2.86%", script)
+            key = quote(data["id"])
+            msg = BytesParser(policy=policy.default).parsebytes(self.get("/draft/"+key)[1])
+            files = {p.get_filename(): p.get_payload(decode=True) for p in msg.iter_attachments()}
+            self.assertIn(number, msg["Subject"])
+            self.assertIn("확인 요청" if entry["held"] else "결과 공유", msg["Subject"])
+            self.assertIn(number, files[handoff.CSV if entry["held"] else "점검목록.csv"].decode())
+            self.assertEqual(files[handoff.PDF], self.get("/report/"+key)[1])
+            self.assertEqual(self.send(key), 200)
+            self.assertEqual(self.send(key), 409)
+            self.assertEqual(server.deposit_status(number)["delivery"], "sent")
+        self.assertEqual(self.smtp.send_message.call_count, 3)
+        self.assertEqual(self.send(self.run_id+"-..%2Fbad"), 409)
+        self.assertEqual(self.get("/draft/"+self.run_id+"-unknown")[0], 404)
+
     def test_retry_and_uncertain(self):
         self.smtp.send_message.side_effect = smtplib.SMTPRecipientsRefused({})
         self.assertEqual(self.send(self.key), 502)

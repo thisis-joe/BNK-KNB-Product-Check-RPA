@@ -44,6 +44,10 @@ def plain(s):
     return ' '.join(unescape(re.sub('<[^>]*>', ' ', s)).split())
 
 
+def pending(check):
+    return check["status"] == "차이" or "확인 필요" in check["status"]
+
+
 def check(label, web='', doc='', status='확인 필요'):
     return dict(label=label, web=web, doc=doc, status=status)
 

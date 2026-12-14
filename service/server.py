@@ -221,8 +221,11 @@ def transmit(mail, documents):
         return "failed", 502
 
 
+BATCH_ID = r"([a-f0-9]{32})-([A-Za-z0-9가-힣_ -]+)"
+
+
 def deliver(inspection):
-    match = re.fullmatch(r"([a-f0-9]{32})-([0-9]{10})", inspection or "")
+    match = re.fullmatch(BATCH_ID, unquote(inspection or ""))
     if match:
         return deliver_deposit(*match.groups())
     with lock:
@@ -252,8 +255,10 @@ sending = None
 
 
 def available(run, number, preview=False):
+    if not any(p["id"] == number for p in batch.products()):
+        return None
     state = deposit_status(number)
-    if (state.get("public") or state["inspection"] != run + "-" + number or state["running"] or state["failed"]
+    if (state["inspection"] != run + "-" + number or state["running"] or state["failed"]
             or not preview and state["delivery"] not in ("idle", "failed")):
         return None
     return state["completed"]
@@ -262,10 +267,16 @@ def available(run, number, preview=False):
 # Immutable inspection IDs keep previews, drafts and SMTP on the same PDF bytes.
 @lru_cache(maxsize=64)
 def deposit_bundle(folder, number, completed):
-    result = batch.desk(folder, number)
-    if not result:
-        return None, {}
-    report, checks = handoff.deposit_report(result, completed)
+    result = batch.public_result(folder, number)
+    if result is not None:
+        if result.get("id") != number:
+            return None, {}
+        report, checks = handoff.public_report(result, completed)
+    else:
+        result = batch.desk(folder, number)
+        if not result:
+            return None, {}
+        report, checks = handoff.deposit_report(result, completed)
     docs = handoff.reports(report, checks)
     if report.get("mail") and not docs:
         raise OSError("보고서 생성 실패")
@@ -329,7 +340,7 @@ def deposit_status(number):
     ready = run and (public or entry.get('lastSuccess') or entry.get('shots'))
     return dict(batch=True,public=public,running=running,busy=busy or bool(sending),message=stage if running else '점검 완료',
                 inspection=run+'-'+number if ready else '',failed=failed,
-                delivery=delivery_state(run+'-'+number) if ready and not public else 'idle',
+                delivery=delivery_state(run+'-'+number) if ready else 'idle',
                 historyWarning='',completed=entry.get('lastSuccess') or entry.get('completed',''),
                 error=' · '.join(entry.get('errors',[]) or latest.get('errors',[])) if failed else '')
 
@@ -399,7 +410,12 @@ class Handler(BaseHTTPRequestHandler):
                         return self.reply(404)
                     if result.pop('pdf',None):
                         result['pdfUrl'] = '/public-pdf/'+run+'/'+quote(number,safe='')
-                    return self.reply(200,json.dumps(dict(id=run+'-'+number,public=result)).encode())
+                    completed = entry.get("lastSuccess") or entry["completed"]
+                    report, _ = handoff.public_report(result, completed)
+                    result["url"] = report["source"]
+                    body = dict(id=run+'-'+number, public=result, batch=True, product=result["name"],
+                                completed=completed, items=report["items"], mail=report.get("mail"))
+                    return self.reply(200,json.dumps(body).encode())
                 body = batch.desk(batch.STORE/entry['run'],number)
                 if body:
                     completed = entry.get("lastSuccess") or entry["completed"]
@@ -408,7 +424,7 @@ class Handler(BaseHTTPRequestHandler):
                     sources.bind(batch.STORE/entry['run'], body['audit'], 'batch')
                     return self.reply(200,json.dumps(body).encode())
             return self.reply(404)
-        match = re.fullmatch(r"/(report|draft)/([a-f0-9]{32})-([0-9]{10})", self.path)
+        match = re.fullmatch(r"/(report|draft)/" + BATCH_ID, unquote(self.path))
         if match:
             action, run, number = match.groups()
             preview = action == "report"

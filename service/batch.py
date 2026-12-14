@@ -77,7 +77,7 @@ def summary(row,folder,completed,prior):
 
 def public_summary(row,folder,completed,prior):
     issues = [c['label']+' · '+c['status'] for c in row['checks']
-              if c['status']=='차이' or '확인 필요' in c['status']]
+              if disclosures.pending(c)]
     good = not row['errors']
     files = ['description'] if row.get('pdf') else []
     if not good and prior.get('lastSuccess'):
