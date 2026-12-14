@@ -94,7 +94,24 @@ def public_result(folder,number):
     return read(folder/'results'/(sha256(number.encode()).hexdigest()+'.json'))
 
 
-def publish(folder,meta,public=(),errors=()):
+def missing_results(targets, updates, previous, folder, completed, errors):
+    # A whole collector can fail before writing any rows. Keep earlier evidence
+    # readable, but persist the failed attempt until this same product succeeds.
+    for p in targets:
+        number = p['id']
+        if number in updates:
+            continue
+        row = dict(previous.get(number, {}))
+        if not row.get('lastSuccess'):
+            row.update(run='',lastSuccess='',shots=0,files=[],held=0,issues=[])
+        row.update(id=number,name=p['name'],attempt=folder.name,completed=completed,
+                   state='failed',errors=list(errors) or ['이번 점검 결과 누락'])
+        if p['group']!='예금':
+            row.update(group=p['group'],public=True)
+        updates[number] = row
+
+
+def publish(folder,meta,public=(),errors=(),targets=()):
     audit = read(folder/'audit.json',dict(products=[],errors=[]))
     index = read(STORE/'index.json',{'rows':{},'history':[]})
     completed = stamp()
@@ -109,6 +126,7 @@ def publish(folder,meta,public=(),errors=()):
             number = row['id']
             save(folder/'results'/(sha256(number.encode()).hexdigest()+'.json'),row)
             updates[number] = public_summary(row,folder,completed,index['rows'].get(number,{}))
+    missing_results(targets, updates, index['rows'], folder, completed, errors)
     if not updates:
         raise ValueError('점검 결과 없음')
     # Reuse only byte-identical assets. No prior run or source is removed.
@@ -283,12 +301,17 @@ def execute(trigger,selected='',ticket=None,run=None):
                     errors.append('상품별 공시 점검 실패 · '+type(exc).__name__)
             stage = '결과 보관'
             with trace.phase('Publish'):
-                publish(folder,meta,results,errors)
+                publish(folder,meta,results,errors,targets)
         except Exception as exc:
             failed = next((r for r in reversed(flow.events(folder)) if r['state']=='failed'),None)
             step = failed['key'] if failed else stage
             meta.update(state='실패',errors=[f'{step} 실패 · {type(exc).__name__}'],completed=stamp())
-            record(folder,meta)
+            index = read(STORE/'index.json',{'rows':{},'history':[]})
+            failures = {}
+            missing_results(targets, failures, index['rows'], folder, meta['completed'], meta['errors'])
+            index['rows'].update(failures)
+            meta.update(total=len(failures),failed=len(failures),review=0,shots=0)
+            record(folder,meta,index)
         finally:
             (STORE/'active.json').unlink(missing_ok=True)
         print(json.dumps(meta,ensure_ascii=False))
