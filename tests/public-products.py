@@ -61,6 +61,12 @@ class Public(unittest.TestCase):
         link = d.bank_document(p,"""<a onclick="fileDown('12')">가나다신탁계약서</a>""")
         self.assertEqual(link[0],'가나다신탁계약서')
 
+    def test_fund_filename_literal_plus(self):
+        html = """<tr><td class="tal">합성+H</td>
+        <td value=KR5301AR6038_간이투자설명서><a href="filedown('KR5301AR6038_간이투자설명서_(합성+H).pdf','R3')"></a></td></tr>"""
+        _,links = d.fund_rows(html.encode('cp949'))['KR5301AR6038']
+        self.assertIn('%2BH',links[0][1])
+
     def test_rates(self):
         p = dict(id='pension-B002-정기예금', name='산업은행 정기예금', group='퇴직연금 원리금보장')
         body = """금리 적용기간 : 2026.12.01 ~ 2026.12.31

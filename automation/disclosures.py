@@ -176,7 +176,7 @@ def fund_rows(raw):
             if len(names)==1:
                 name = names.pop()
                 # The disclosure site encodes filenames using JavaScript escape().
-                escaped = ''.join(quote(c,safe='@*_+-./') if ord(c)<128 else f'%u{ord(c):04X}' for c in name)
+                escaped = ''.join(quote(c,safe='@*_-./') if ord(c)<128 else f'%u{ord(c):04X}' for c in name)
                 documents.append((name,FILES+'?file_nm='+escaped+'&file_gb='+kind))
         rows[code] = (plain(title[1]),documents)
     if not rows:
