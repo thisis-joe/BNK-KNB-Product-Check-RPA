@@ -589,9 +589,28 @@ function zoomCapture(amount) {
   text('magnification', amount+'%');
 }
 
+const captureClock = new Intl.DateTimeFormat('sv-SE', {
+  timeZone:'Asia/Seoul', year:'numeric', month:'2-digit', day:'2-digit',
+  hour:'2-digit', minute:'2-digit', hourCycle:'h23'
+});
+
+function showCaptureTime(value) {
+  const stamp = $('captureTime');
+  const ms = Date.parse(value);
+  stamp.hidden = !Number.isFinite(ms);
+  if (stamp.hidden) {
+    stamp.removeAttribute('datetime');
+    stamp.textContent = '';
+    return;
+  }
+  stamp.dateTime = new Date(ms).toISOString();
+  stamp.textContent = captureClock.format(ms);
+}
+
 let displayedCapture;
 function clearCapture() {
   displayedCapture = null;
+  showCaptureTime(null);
   $('webMark').hidden = true;
   $('snapshotLink').replaceChildren($('webMark'));
 }
@@ -601,6 +620,7 @@ function showCapture() {
   if (displayedCapture !== version) {
     clearCapture();
     displayedCapture = version;
+    showCaptureTime(version.captured);
     const src = key => desk.audit.images[version.shots[key]];
     // Historical full screenshots had closed panels. Show their saved open
     // sections in a single continuous view without altering the originals.

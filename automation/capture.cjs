@@ -101,7 +101,7 @@ async function capture(browser, dir, id, primary, documents, deposit) {
     const title = await page.locator('.prod-detail h2.lead').innerText();
     if (normalize(title) !== normalize(deposit?.name || product.name) || await page.locator('input#FNC_PRD_NO').inputValue() !== id)
       throw Error('상품명 또는 상품번호 불일치');
-    const result = {id,url:url.href,title,htmlHash:digest(bytes),captured:new Date().toISOString(),shots:{},files:{}};
+    const result = {id,url:url.href,title,htmlHash:digest(bytes),shots:{},files:{}};
     async function shot(name, element) {
       const filename = id+'-'+name+'.png';
       await element.screenshot({path:path.join(dir,filename),animations:'disabled'});
@@ -150,6 +150,7 @@ async function capture(browser, dir, id, primary, documents, deposit) {
     }
     const full = id+'-full.png';
     result.fullRegions = await expandedCapture(page,path.join(dir,full));
+    result.captured = new Date().toISOString();
     result.shots.full = full;
     result.fullExpanded = true;
     const links = await page.locator('main #sect3 a').evaluateAll(nodes =>
