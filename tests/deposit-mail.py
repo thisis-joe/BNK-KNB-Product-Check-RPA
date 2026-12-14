@@ -89,6 +89,15 @@ class DepositMail(unittest.TestCase):
         self.assertEqual(server.deposit_status(self.second)["delivery"], "idle")
         self.smtp.send_message.assert_called_once()
 
+    def test_guidance_limits(self):
+        check = dict(label="투자위험", status="문구 확인", web="", doc="1쪽 · 투자 위험 등급 2 등급 [높은 위험]")
+        self.assertIn("2등급", handoff.guidance(check))
+        self.assertNotIn("2등급", handoff.guidance(dict(check, doc=check["doc"]+" 비교 3등급")))
+        self.assertNotIn("2등급", handoff.guidance(dict(check, status="차이")))
+        self.assertNotIn("2등급", handoff.guidance(dict(check, status="확인 필요")))
+        self.assertNotIn("2.86", handoff.guidance(dict(check, label="3개월 예정 적용금리(%)",
+                                                     status="확인 필요", web="DB 2.86 · DC 미공시 · IRP 2.76")))
+
     def test_public_handoff(self):
         from hashlib import sha256
         from urllib.parse import quote

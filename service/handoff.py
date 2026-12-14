@@ -207,6 +207,21 @@ def guidance(check):
         grades = re.findall(r"([1-6]등급)", web)
         if len(grades) == 1 and grades == re.findall(r"([1-6]등급)", check["doc"]):
             return f"공시와 설명서에 표시된 투자위험등급은 {grades[0]}입니다. 가입 전에 최신 등급과 손실 위험을 함께 살펴보겠습니다."
+    if state == "명칭 확인":
+        if name == "판매 클래스 대조":
+            suffix = check["doc"].rsplit(" · ", 1)[-1]
+            if re.fullmatch(r"[a-zA-Z0-9-]{1,24}", suffix) and web.endswith(suffix):
+                return f"선택하신 상품은 {suffix} 클래스입니다. 이 클래스에 해당하는 수수료와 가입 조건을 살펴보겠습니다."
+        return "선택하신 상품과 설명서의 이름을 확인했습니다. 가입 조건과 유의사항을 함께 살펴보겠습니다."
+    if state == "문구 확인" and name == "투자위험":
+        doc = "".join(check["doc"].split())
+        grade = re.match(r"1쪽·투자위험등급[:：]?([1-6])등급", doc)
+        if grade and set(re.findall(r"(\d+)등급", doc)) == {grade[1]}:
+            return f"설명서 첫 장의 투자위험등급은 {grade[1]}등급입니다. 최신 등급과 주요 손실 요인을 함께 확인하겠습니다."
+    if state == "공시 확인" and name == "보험사":
+        company = re.match(r"보험사 ([가-힣a-zA-Z0-9㈜() .&-]{1,40}) 상품문의", web)
+        if company:
+            return f"공시에 표시된 보험사는 {company[1]}입니다. 가입 전 보장 범위와 보험금 지급 조건을 같이 확인하겠습니다."
     if state == "공시 확인":
         for label, pattern, template in (
             ("최근6개월수익률", r"최근\s*6개월\s*수익률 ([-+]?\d+(?:\.\d+)?%)", "공시된 최근 6개월 수익률은 {}입니다. 과거 실적이 미래 수익을 보장하지는 않습니다."),
@@ -224,9 +239,16 @@ def guidance(check):
             return (f"점검 당시 {name.split()[0]} 예정 금리는 DB {values[1]}%, DC {values[2]}%, IRP {values[3]}%입니다. "
                     "가입하실 제도와 적용일을 다시 확인해 드리겠습니다.")
     topic = TOPICS.get(name, name.replace("(%)", "") + "의 적용 조건")
+    particle = "을" if (ord(topic[-1]) - ord("가")) % 28 else "를"
+    if state == "차이":
+        return "공시와 설명서의 투자위험등급이 다르게 표시됩니다. 담당자에게 최신 등급과 적용 기준일을 확인한 뒤 말씀드리겠습니다."
+    if state == "수치 확인 필요":
+        return f"자료에 표시된 수치가 달라서 {topic}{particle} 담당자에게 확인한 뒤 안내해 드리겠습니다."
     if disclosures.pending(check):
-        return f"정확한 안내를 위해 담당자와 함께 {topic} 부분을 확인한 뒤 말씀드리겠습니다."
-    return f"이 상품의 {topic} 부분을 최신 자료에서 함께 살펴보겠습니다."
+        return f"정확한 안내를 위해 {topic}{particle} 담당자에게 확인한 뒤 말씀드리겠습니다."
+    page = re.match(r"(\d+쪽) · ", check["doc"])
+    where = "설명서 " + page[1] if page else "최신 공시"
+    return f"{where}에서 {topic}{particle} 함께 살펴보겠습니다."
 
 
 def public_report(result, completed):
