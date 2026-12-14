@@ -23,7 +23,7 @@ button,.button{border:1px solid var(--border);border-radius:9px;justify-content:
 button:disabled{opacity:.6;cursor:default}
 button:enabled:hover,.button:hover{background:var(--bg);text-decoration:none}
 @media(prefers-reduced-motion:no-preference){
-  button,.button,a,.brand span,.productSearch{transition:color .14s,background-color .14s,border-color .14s,box-shadow .14s}
+  button,.button,a,.productSearch{transition:color .14s,background-color .14s,border-color .14s,box-shadow .14s}
   #toggleSearch svg{transition:transform .14s}
 }
 button:enabled:active{transform:translateY(1px)}
@@ -38,9 +38,9 @@ svg:not(.art){width:19px;height:19px;fill:none;stroke:currentColor;stroke-width:
 .toTop svg{transform:rotate(180deg)}
 header{background:white;border-bottom:1px solid var(--line)}
 header .wrap{min-height:67px;gap:18px}
-.brand{color:var(--sub);gap:.28em;font-size:20px;line-height:1.3;font-weight:800;letter-spacing:-.045em;min-height:44px;scroll-margin-top:20px}
-.brand span{color:var(--brand)}
-.brand:hover,.brand:hover span{color:var(--deep);text-decoration:none}
+.brand{color:var(--sub);gap:12px;font-size:20px;line-height:1.3;font-weight:800;letter-spacing:-.045em;min-height:44px;scroll-margin-top:20px}
+.brand img{flex:none;height:auto}
+.brand:hover{color:var(--deep);text-decoration:none}
 .subtitle{color:var(--sub);border-left:1px solid var(--border);padding-left:18px;font-size:14px}
 #opsButton{flex:none;margin-left:auto;min-height:40px;color:var(--sub);font-size:var(--small);padding:7px 13px}
 #opsButton:hover{color:var(--deep);border-color:var(--warm)}
@@ -250,7 +250,8 @@ footer .row{justify-content:flex-end;flex-wrap:wrap}
 }
 @media(max-width:610px){
   header .wrap{gap:6px;min-height:58px}
-  .brand{font-size:17px}
+  .brand{font-size:17px;gap:9px}
+  .brand img{width:112px}
   #opsButton{min-height:44px;padding:7px;gap:5px;font-size:12px}
   #intro{flex-direction:column-reverse;margin-top:0;gap:22px}
   #intro .art{width:min(175px,70%)}
@@ -278,7 +279,7 @@ footer .row{justify-content:flex-end;flex-wrap:wrap}
   #log{padding:12px;font-size:13px}
 }
 @media(max-width:490px){
-  .brand{flex-direction:column;justify-content:center;align-items:flex-start;gap:1px;font-size:15px}
+  .brand{flex-direction:column;justify-content:center;align-items:flex-start;gap:3px;font-size:15px}
 }
 @media(max-width:370px){
   .productHeading{column-gap:8px}

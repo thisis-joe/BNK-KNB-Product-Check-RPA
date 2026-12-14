@@ -41,7 +41,9 @@ async function verify(browser) {
   assert.equal(await home.count(), 1);
   assert.equal(await page.title(), 'BNK경남은행 금융상품 점검 자동화 RPA · 창구 상담 지원');
   assert.equal(await page.locator('#draft').getAttribute('download'), 'BNK-KNB-Product-Check-RPA.eml');
-  assert.equal(await home.locator('img,svg').count(), 0);
+  const logo = home.getByRole('img', {name:'BNK경남은행'});
+  await logo.evaluate(img => img.decode());
+  assert.equal(await home.getAttribute('href'), '/');
   await page.keyboard.press('Tab');
   assert.equal(await page.evaluate(() => document.activeElement.textContent), '본문 바로가기');
   await page.keyboard.press('Enter');
@@ -126,6 +128,8 @@ async function verify(browser) {
   await group.selectOption('');
   for (const width of [320,390,768,1024,1440]) {
     await page.setViewportSize({width,height:800});
+    assert(await logo.isVisible());
+    assert(await logo.evaluate(img => img.offsetWidth * img.naturalHeight === img.offsetHeight * img.naturalWidth));
     await input.fill('예금');
     await checkResults(49);
     assert(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth &&
