@@ -111,17 +111,22 @@ const base = process.env.BASE || 'http://127.0.0.1:8769/';
         await page.click('#notify');
         assert((await page.innerText('#subject')).includes(row.id));
         assert((await page.innerText('#body')).includes(row.name));
-        assert.equal((await page.innerText('#body')).match(/^\d+\. /gm)?.length,count);
-        assert(!await page.isVisible('#send'));
-        assert(!await page.isVisible('#files'));
-        assert.equal(await page.getAttribute('#report','href'),null);
+        assert.equal((await page.innerText('#body')).match(/^• /gm)?.length,count);
+        assert(await page.isVisible('#send'));
+        assert(await page.isVisible('#files'));
+        assert.equal(await page.textContent('#csv'),'재검토목록.csv');
+        assert.equal(await page.getAttribute('#report','href'),'/report/'+row.run+'-'+row.id);
+        assert.equal(await page.getAttribute('#draft','href'),'/draft/'+row.run+'-'+row.id);
         assert(await page.isVisible('#draft'));
         if (row.id==='0000210872') {
           const [download]=await Promise.all([page.waitForEvent('download'),page.click('#draft')]);
           const eml=await require('node:fs/promises').readFile(await download.path(),'utf8');
           assert.match(eml,/^X-Unsent: 1/);
-          assert.doesNotMatch(eml,/^(To|From|Cc|Bcc):/mi);
-          assert.equal(Buffer.from(eml.split('\r\n\r\n')[1],'base64').toString().replaceAll('\r',''),await page.textContent('#body'));
+          assert.match(eml,/Content-Type: text\/csv/i);
+          assert.match(eml,/Content-Type: application\/pdf/i);
+          assert.equal((eml.match(/Content-Disposition: attachment/g)||[]).length,2);
+          const report=await page.request.get(new URL(await page.getAttribute('#report','href'),base).href);
+          assert((await report.body()).subarray(0,5).equals(Buffer.from('%PDF-')));
         }
         await page.keyboard.press('Escape');
       }
