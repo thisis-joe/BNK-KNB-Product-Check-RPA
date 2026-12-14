@@ -115,7 +115,7 @@ const {readFile} = require('node:fs/promises');
     for (const row of [original, alternate]) {
       await page.selectOption('#version',row.id);
       assert.equal(await phrase(), originalGuidance);
-      const kst = new Date(Date.parse(row.captured)+9*3600000).toISOString().slice(0,16).replace('T',' ');
+      const kst = new Date(Date.parse(row.captured)+9*3600000).toISOString().slice(0,19).replace('T',' ');
       assert.equal(await page.textContent('#captureTime'),kst);
       assert.equal(await page.getAttribute('#captureTime','datetime'),row.captured);
       assert.equal(await page.getAttribute('#homeLink','href'),row.url);
