@@ -12,6 +12,7 @@ const endpoint = () => '/api/deposits/' + encodeURIComponent(productId);
 const reviews = () => desk.items.filter(item => item.pending);
 const currentResult = () => desk && state?.inspection === desk.id &&
   (desk.public ? desk.public.id === productId : desk.batch ? desk.audit?.products?.[0]?.id === productId : productId === enabledProduct);
+const canNotify = () => currentResult() && desk.mail && (desk.public || reviews().length);
 const blocked = () => !currentResult() || !online || posting || state.running || state.failed;
 
 async function read(path) {
@@ -969,7 +970,7 @@ function renderMail() {
     m.error || notices[state.delivery] || (requestError ? '발송 결과를 확인하지 못했습니다. 점검 상태와 첨부 보고서를 확인하세요.' : normal));
 }
 $('notify').onclick = () => {
-  if (!currentResult() || $('notify').disabled || !desk.mail) return;
+  if (!canNotify() || $('notify').disabled) return;
   const m = desk.mail;
   $('sender').hidden = $('from').hidden = !m.sender;
   text('sender', m.sender);
@@ -1238,7 +1239,7 @@ function display(s) {
   text('warning', s.historyWarning);
   const stage = s.message.includes('UiPath') ? '공식 자료를 수집하고 있습니다.' : s.message;
   if (ops.open && opsTab!=='flow' && opsTab!=='rules' && (s.running || prev?.running || prev?.inspection !== s.inspection)) loadOps(opsTab, true);
-  $('notify').hidden = !currentResult() || !desk.mail;
+  $('notify').hidden = !canNotify();
   $('notify').disabled = s.running || s.failed;
   $('notify').title = s.running ? '점검이 끝나면 안내할 수 있습니다.' : s.failed ? '다시 점검한 후 안내할 수 있습니다.' : '';
   label('notify', ({sending:'메일 발송 중…',sent:'발송 내역 보기',unknown:'발송 상태 확인'})[s.delivery] || '담당자에게 안내');
