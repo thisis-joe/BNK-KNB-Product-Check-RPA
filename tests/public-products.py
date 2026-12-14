@@ -1,4 +1,5 @@
-import json
+import tempfile
+from unittest.mock import patch
 from pathlib import Path
 import sys
 import unittest
@@ -29,6 +30,36 @@ class Public(unittest.TestCase):
         result = d.audit(row,doc)
         self.assertFalse(result.get('pdf'))
         self.assertFalse(any(c['doc'] for c in result['checks']))
+
+    def test_missing_summary_uses_same_fund_prospectus(self):
+        code = 'KR5370199261'
+        product = dict(id=code,name='펀드A',group='펀드')
+        row = """<tr><td class="tal">펀드A</td>
+        <td value=KR5370199261_투자설명서><a href="filedown('KR5370199261_투자설명서.pdf','R2')"></a></td>
+        <td value=KR5370199261_간이투자설명서><a href="filedown('KR5370199261_간이투자설명서.pdf','R3')"></a></td>
+        </tr>"""
+        with tempfile.TemporaryDirectory() as tmp:
+            source = d.Sources(Path(tmp),[product])
+            def fetch(url):
+                path = Path(tmp)/url[-2:]
+                path.write_bytes(row.encode('cp949') if url.startswith(d.FUNDS)
+                                 else b'%PDF-file' if url.endswith('R2') else b'not found')
+                return path
+            with patch.object(source,'fetch',side_effect=fetch):
+                result = source.capture(product)
+            self.assertFalse(result['errors'])
+            self.assertEqual(result['document'][0],code+'_투자설명서.pdf')
+            self.assertEqual(result['pdf'],'R2')
+
+    def test_unverified_document_is_not_a_numeric_match(self):
+        p = dict(id='0000017050',name='가나다신탁',group='신탁')
+        row = dict(product=p,source='url',web='수수료 1%',errors=[],pdf='a',
+                   document=('공통계약서','url'),candidate=None)
+        doc = dict(pages=['다른 상품 수수료 1%'],total=1,ocr=[])
+        result = d.audit(row,doc)
+        self.assertFalse(any(c['status']=='발췌 수치 동일' for c in result['checks']))
+        link = d.bank_document(p,"""<a onclick="fileDown('12')">가나다신탁계약서</a>""")
+        self.assertEqual(link[0],'가나다신탁계약서')
 
     def test_rates(self):
         p = dict(id='pension-B002-정기예금', name='산업은행 정기예금', group='퇴직연금 원리금보장')

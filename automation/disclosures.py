@@ -74,7 +74,11 @@ def has_class(body, suffix):
 
 def rates(p,body,today):
     dates = re.search(r'금리 적용기간\s*:\s*([\d.]+)\s*~\s*([\d.]+)',body)
-    valid = dates and dates[1] <= today <= dates[2]
+    try:
+        start, end = [datetime.strptime(v,'%Y.%m.%d') for v in dates.groups()] if dates else (None,None)
+        valid = dates and start <= datetime.strptime(today,'%Y.%m.%d') <= end
+    except ValueError:
+        valid = False
     results = [check('금리 적용기간',dates[0] if dates else '',status='기간 내' if valid else '확인 필요')]
     for row in re.findall(r'<tr[^>]*>(.*?)</tr>',body,re.S):
         code = re.search(r'class="cd_(\w+)_\d+"',row)
@@ -83,7 +87,7 @@ def rates(p,body,today):
             continue
         if compact(' '.join(cells[:2]))!=compact(p['name']):
             raise ValueError('제공기관·상품명 불일치')
-        complete = all(re.fullmatch(r'\d+(?:\.\d+)?',v) for v in cells[3:])
+        complete = bool(cells[2]) and all(re.fullmatch(r'\d+(?:\.\d+)?',v) for v in cells[3:])
         values = ' · '.join(f'{k} {v or "미공시"}' for k,v in zip(('DB','DC','IRP'),cells[3:]))
         results.append(check(cells[2]+' 예정 적용금리(%)',values,status='3개 금리 확인' if complete and valid else '확인 필요'))
     if len(results)==1:
@@ -126,7 +130,7 @@ def bank_document(p, body):
     options = []
     for call, args, title in re.findall(r'<a\b[^>]*?onclick="(?:javascript:)?(fileDown2?)\(([^)]*)\)[^"]*"[^>]*>(.*?)</a>',body,re.S):
         title = plain(title)
-        if not re.search('설명서|안내장|상품요약서|약관',title):
+        if not re.search('설명서|안내장|상품요약서|약관|계약서',title):
             continue
         ids = re.findall(r"'(\d+)'",args)
         params = dict(action_type='act',ib20_cur_mnu=menu,ib20_cur_mnu_file=menu,updownloadType='download')
@@ -142,7 +146,7 @@ def bank_document(p, body):
                 params.update(FPM_ACTION_TYPE='AD',ANEX_FIL_ARTL_NO=ids[2])
         else:
             continue
-        rank = (int('약관' not in title),int(compact(p['name']) in compact(title)))
+        rank = (int(not re.search('약관|계약서',title)),int(compact(p['name']) in compact(title)))
         options.append((rank,title,BANK+'fil/'+path+'?'+urlencode(params)))
     options.sort(reverse=True)
     if options and (len(options)==1 or options[0][0]!=options[1][0]):
@@ -166,16 +170,15 @@ def fund_rows(raw):
             continue
         code = codes.pop()
         links = re.findall(r"filedown\('("+code+r"_[^']+\.pdf)','(R[23])'\)",row)
-        document = None
+        documents = []
         for kind in ('R3','R2'):
             names = {name for name,k in links if k==kind}
             if len(names)==1:
                 name = names.pop()
                 # The disclosure site encodes filenames using JavaScript escape().
                 escaped = ''.join(quote(c,safe='@*_+-./') if ord(c)<128 else f'%u{ord(c):04X}' for c in name)
-                document = (name,FILES+'?file_nm='+escaped+'&file_gb='+kind)
-                break
-        rows[code] = (plain(title[1]),document)
+                documents.append((name,FILES+'?file_nm='+escaped+'&file_gb='+kind))
+        rows[code] = (plain(title[1]),documents)
     if not rows:
         raise ValueError('펀드 공시 목록 판독 실패')
     return rows
@@ -184,7 +187,6 @@ def fund_rows(raw):
 class Sources:
     """One run owns a snapshot. Shared listing pages and PDF URLs are fetched once."""
     def __init__(self, folder, products):
-        self.folder = folder
         self.raw = folder/'public'
         self.raw.mkdir(exist_ok=True)
         self.funds = [p for p in products if p['group']=='펀드']
@@ -243,8 +245,9 @@ class Sources:
         group = p['group']
         data = dict(product=p, errors=[], source='', web='', document=None, candidate=None)
         try:
+            documents = []
             if group=='펀드':
-                data['source'], data['document'] = self.find_fund(p)
+                data['source'], documents = self.find_fund(p)
             else:
                 url = data['source'] = detail_url(p)
                 html = self.fetch(url).read_text()
@@ -253,18 +256,26 @@ class Sources:
                 else:
                     body = detail(p,html)
                     data['web'] = plain(body)
-                    data['document'] = bank_document(p,body)
+                    attachment = bank_document(p,body)
+                    if attachment:
+                        documents.append(attachment)
                     if group=='퇴직연금 수익증권':
                         candidate = parent(p,self.funds)
                         if candidate:
-                            _, data['document'] = self.find_fund(candidate[0])
+                            _, documents = self.find_fund(candidate[0])
                             data['candidate'] = candidate
-            if data['document']:
-                pdf = self.fetch(data['document'][1])
-                with pdf.open('rb') as f:
-                    if f.read(5)!=b'%PDF-':
-                        raise ValueError('첨부 PDF 형식 오류')
-                data['pdf'] = pdf.name
+            for i,document in enumerate(documents):
+                data['document'] = document
+                try:
+                    pdf = self.fetch(document[1])
+                    with pdf.open('rb') as f:
+                        if f.read(5)!=b'%PDF-':
+                            raise ValueError('첨부 PDF 형식 오류')
+                    data['pdf'] = pdf.name
+                    break
+                except (ValueError, OSError, subprocess.SubprocessError):
+                    if i+1==len(documents):
+                        raise
         except (ValueError, OSError, subprocess.SubprocessError) as exc:
             reason = str(exc) if type(exc)==ValueError else type(exc).__name__
             data['errors'].append(('첨부 수집 실패' if data['document'] else '공시 수집 실패')+' · '+reason)
@@ -308,8 +319,10 @@ def audit(row,doc):
         return result
     pages = doc['pages'] if doc else []
     candidate = row['candidate']
+    identified = False
     if row.get('pdf') and not any(page.strip() for page in pages):
         result['errors'].append('PDF 본문 판독 실패')
+        pages = []
     if row['document'] and pages:
         title = candidate[0]['name'] if candidate else p['name']
         identified = fund_key(title) in name_key(' '.join(pages[:2]))
@@ -321,14 +334,14 @@ def audit(row,doc):
             checks.append(check('판매 클래스 대조','설명서에서 펀드명·운용사·판매 클래스 조합 미확인'))
             pages = []
         else:
-            result.update(pdf=row['pdf'],filename=row['document'][0], pageCount=doc['total'],ocr=doc['ocr'])
+            result.update(pdf=row['pdf'],documentUrl=row['document'][1],filename=row['document'][0], pageCount=doc['total'],ocr=doc['ocr'])
             if len(pages)<doc['total']:
                 checks.append(check('판독 범위',f"총 {doc['total']}쪽 중 앞 {len(pages)}쪽 판독"))
             checks.append(check('판매 클래스 대조' if candidate else '설명서 상품명',
                                 p['name'] if web else '공시 코드 '+p['id'],
                                 title+(' · '+candidate[1] if candidate else '') if identified else '상품명 직접 대조 불가',
                                 '명칭 확인' if identified else '확인 필요'))
-    elif not row['errors']:
+    elif not result['errors']:
         reason = '공시와 연결할 고유 펀드·설명서 미확인' if group=='퇴직연금 수익증권' else '대표 설명서 미게시 또는 후보 복수'
         checks.append(check('설명서 연결',reason))
     for label in RULES[group]:
@@ -339,7 +352,7 @@ def audit(row,doc):
             text = ''
         status = '확인 필요'
         if group=='펀드':
-            if text:
+            if text and identified:
                 status = '문구 확인'
         elif group=='퇴직연금 수익증권':
             value = re.search(r'투자등급\s*[^()]*\((\d)등급\)',web)
@@ -351,7 +364,7 @@ def audit(row,doc):
                 status = '공시 확인'
         elif part and not pages:
             status = '공시 확인'
-        elif part and text:
+        elif part and text and identified:
             # Presence alone is not condition equality. Compare common numeric units conservatively.
             status = '양쪽 기재'
             units = r'(?<![\d.,])\d[\d,]*(?:\.\d+)?\s*(?:%|만원|억원|원|개월|세)'
@@ -370,10 +383,7 @@ def inspect(folder,products,targets,progress):
         subprocess.run(['swiftc',str(Path(__file__).with_name('public_text.swift')),'-o',str(program)],
                        check=True,capture_output=True,timeout=120)
 
-    def read(row):
-        key = row.get('pdf')
-        if not key:
-            return None
+    def read(key):
         try:
             data = subprocess.run([str(program),str(source.raw/key)],timeout=45,
                                   check=True,capture_output=True)
@@ -383,8 +393,8 @@ def inspect(folder,products,targets,progress):
 
     with ThreadPoolExecutor(max_workers=3) as pool:
         results = []
-        jobs = {key:pool.submit(read,item) for key,item in
-                {r['pdf']:r for r in rows if r.get('pdf')}.items()}
+        keys = dict.fromkeys(r['pdf'] for r in rows if r.get('pdf'))
+        jobs = {key:pool.submit(read,key) for key in keys}
         for row in rows:
             doc = jobs[row['pdf']].result() if row.get('pdf') else None
             result = audit(row,doc)
