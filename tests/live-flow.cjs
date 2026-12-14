@@ -25,11 +25,18 @@ const base = process.env.BASE || 'http://127.0.0.1:8773/';
     const record=await (await p.request.get(base+'api/flow/'+full.id)).json();
     await p.goto(base);
     await p.click('#opsButton');
+    assert.deepEqual(await p.locator('#ops .tabs button[aria-pressed]').allTextContents(),
+      ['UiPath(자동화흐름)','상품별 점검 결과','점검 기준','실행 이력','로그']);
+    assert.equal(await p.getAttribute('#flow','aria-pressed'),'true');
+    assert(await p.isVisible('#flowPane'));
+    assert(!await p.isVisible('#monitoring'));
+    await p.waitForSelector('#steps button');
     await p.waitForSelector('#inspectionTarget:enabled');
     const select=p.locator('#inspectionTarget');
     assert.equal(await select.inputValue(),'');
     assert.equal(await select.locator('option').first().textContent(),'전체');
     assert.equal(await select.locator('option').count(),63);
+    await p.click('#overview');
     await p.waitForSelector('#planned:not(:empty)');
     assert.match(await p.innerText('#planned'),/UiPath/);
     await p.click('#flow');
@@ -53,12 +60,15 @@ const base = process.env.BASE || 'http://127.0.0.1:8773/';
         assert(await p.locator('#ops,#ops .tabs,#'+id+'Pane').evaluateAll(nodes=>nodes.every(n=>n.scrollWidth<=n.clientWidth)));
       }
     }
+    await p.click('#runs');
     await p.keyboard.press('Escape');
     await p.waitForSelector('#ops',{state:'hidden'});
     assert(await p.locator('#opsButton').evaluate(b=>b===document.activeElement));
     simulated=structuredClone(record);
     simulated.busy=false;
     await p.click('#opsButton');
+    assert.equal(await p.getAttribute('#flow','aria-pressed'),'true');
+    assert(await p.isVisible('#flowPane'));
     await p.waitForSelector('#startInspection:enabled');
     assert.equal(await select.inputValue(),'');
     await p.click('#startInspection');

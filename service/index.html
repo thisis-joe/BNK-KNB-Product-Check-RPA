@@ -235,8 +235,8 @@
     <button aria-label="닫기" class="close"><svg aria-hidden="true"><use href="#close"/></svg></button>
   </div>
   <div class="tabs row" role="group" aria-label="운영 정보">
-    <button id="overview" aria-pressed="true">예금 점검</button>
-    <button id="flow" aria-pressed="false">자동화 흐름</button>
+    <button id="flow" aria-pressed="true" aria-controls="flowPane">UiPath(자동화흐름)</button>
+    <button id="overview" aria-pressed="false" aria-controls="monitoring">상품별 점검 결과</button>
     <button id="rules" aria-pressed="false">점검 기준</button>
     <button id="runs" aria-pressed="false">실행 이력</button>
     <button id="logs" aria-pressed="false">로그</button>
@@ -264,7 +264,7 @@
     </div>
   </section>
   <section id="rulesPane" aria-label="점검 기준" hidden></section>
-  <div id="monitoring">
+  <div id="monitoring" hidden>
     <div class="schedule">
       <div><h3>매일 04:00 <small>한국 시각</small></h3><p id="planned"></p></div>
       <div><h3 id="recent"></h3><p id="runtime"></p></div>
@@ -278,7 +278,7 @@
     </div>
     <p id="coverage"></p>
     <div class="queueHead row">
-      <h3 id="queueLabel">상품별 조치</h3>
+      <h3 id="queueLabel">최신 결과</h3>
       <input id="opsQuery" type="search" aria-label="운영 상품명 또는 상품번호" placeholder="상품명 또는 상품번호">
     </div>
     <div id="queue" role="list" aria-labelledby="queueLabel"></div>

@@ -982,7 +982,8 @@ $('send').onclick = async () => {
   }
 };
 
-let opsTab = 'overview', scope = 'all', lastOps, refreshOps;
+const opsTabs = ['flow','overview','rules','runs','logs'];
+let opsTab = 'flow', scope = 'all', lastOps, refreshOps;
 const duration = value => value >= 60 ? Math.floor(value/60)+'분 '+Math.round(value%60)+'초' : Math.round(value)+'초';
 const matchesScope = {
   all: () => true,
@@ -1010,7 +1011,7 @@ function renderQueue() {
   }
   const list = rows.filter(row=>matchesScope[scope](row) && searchKey(row.name+row.id).includes(query));
   list.sort((a,b)=>priority(a)-priority(b));
-  text('queueLabel','상품별 조치 · '+list.length+'건');
+  text('queueLabel','최신 결과 · '+list.length+'건');
   text('noJobs',list.length ? '' : rows.length ? '해당 조건의 상품이 없습니다.' : '첫 점검 결과를 기다리고 있습니다.');
   const entries = list.map(row => {
     const line = node('div','','caseRow');
@@ -1085,7 +1086,7 @@ function overview(data,refresh) {
 async function loadOps(tab,refresh=false) {
   const request = ++opsRequest;
   opsTab = tab;
-  for (const id of ['overview','flow','rules','runs','logs']) active(id,tab===id);
+  for (const id of opsTabs) active(id,tab===id);
   $('monitoring').hidden = tab!=='overview';
   $('flowPane').hidden = tab!=='flow';
   $('rulesPane').hidden = tab!=='rules';
@@ -1144,14 +1145,14 @@ async function loadOps(tab,refresh=false) {
 $('opsButton').onclick = () => {
   ops.showModal();
   monitorFlow();
-  $('overview').hidden = $('logTools').hidden = legacy;
-  const tab = legacy?'runs':'overview';
+  $('flow').hidden = $('overview').hidden = $('rules').hidden = legacy;
+  const tab = legacy?'runs':'flow';
   loadOps(tab);
   $(tab).focus();
   refreshOps = setInterval(()=>{if (opsTab!=='flow' && opsTab!=='rules') loadOps(opsTab,true);},5000);
 };
 ops.onclose = () => { stopFlow(); clearInterval(refreshOps); ++opsRequest; };
-for (const tab of ['overview','flow','rules','logs','runs']) $(tab).onclick = () => loadOps(tab);
+for (const tab of opsTabs) $(tab).onclick = () => loadOps(tab);
 $('logSource').onchange = () => loadOps('logs');
 $('reload').onclick = () => {
   if (targetList.disabled && !legacy) loadTargets();

@@ -104,4 +104,9 @@
   .rule dl{grid-template-columns:1fr;gap:4px;padding:0 3px 12px}
   .rule dt{margin-top:5px;font-weight:650}
 }
+@media(max-width:500px){
+  #ops .tabs{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:0 4px}
+  #ops .tabs :is(#flow,#overview){grid-column:span 2}
+  #ops .tabs button{font-size:13px;min-height:40px}
+}
 @media(max-height:520px){#ops[open]{overflow:auto}#ops :is(#flowPane,#rulesPane,#monitoring,#history,#log){flex:none}}

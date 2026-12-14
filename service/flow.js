@@ -63,7 +63,6 @@ function monitorFlow() {
   text('syncState','연결 중…');
   loadTargets();
   runId=''; selectedStep=''; following=true;
-  updateFlow();
   clockTimer=setInterval(paintTimes,200);
 }
 function stopFlow() {
