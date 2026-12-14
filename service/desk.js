@@ -968,6 +968,8 @@ let opsTab = 'flow', scope = 'all', lastOps, refreshOps;
 const duration = value => value >= 60 ? Math.floor(value/60)+'분 '+Math.round(value%60)+'초' : Math.round(value)+'초';
 const matchesScope = {
   all: () => true,
+  ok: row => row.state==='ok',
+  review: row => row.state==='review',
   failed: row => row.state==='failed',
   diff: row => row.issues.some(v => /금리 차이|상단 기본과 표 약정의 차이| · 차이$|수치 확인 필요/.test(v)),
   docs: row => row.public ? row.group!=='퇴직연금 원리금보장' && (!row.files.length || row.issues.some(v=>v.startsWith('설명서'))) : row.files.length<2 || row.issues.some(v=>v.includes('표제'))
@@ -1178,7 +1180,7 @@ function displayPublic(s,prev,disabled) {
   }
   if (report.group==='펀드') notes.push('문구 확인은 설명서에 해당 표현이 있다는 뜻입니다.');
   if (report.group==='퇴직연금 원리금보장') notes.push('공시 적용기간과 만기별 금리 기재 여부를 점검했습니다.');
-  text('publicNote',notes.filter(Boolean).join(' '));
+  text('publicNote',notes.filter(Boolean).join('\n'));
   const items = report.checks.map(c=>{
     const card = node('article','');
     const head = node('div','','row');

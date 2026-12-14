@@ -40,6 +40,16 @@ const base = process.env.BASE || 'http://127.0.0.1:8793/';
     await page.click('#opsButton');
     await page.waitForSelector('#inspectionTarget:enabled');
     assert.equal(await page.locator('#inspectionTarget option').count(),products.length+1);
+    const {rows}=await (await page.request.get(base+'api/operations')).json();
+    await page.click('#overview');
+    await page.waitForSelector('.caseRow');
+    assert.equal(await page.locator('.caseRow').count(),Object.keys(rows).length);
+    for (const state of ['review','ok']) {
+      const button = page.locator('[data-scope="'+state+'"]');
+      assert(await button.isVisible());
+      await button.click();
+      assert.equal(await page.locator('.caseRow').count(),Object.values(rows).filter(r=>r.state===state).length);
+    }
     await page.selectOption('#inspectionTarget','0000208870');
     await page.click('#rules');
     await page.getByText('퇴직연금 수익증권 점검 기준').waitFor();
