@@ -5,13 +5,14 @@ from hashlib import sha256
 from html import unescape
 from functools import lru_cache
 import json
-from pathlib import Path
 import re
 import subprocess
 import threading
 import time
 import unicodedata
 from urllib.parse import urlencode, quote
+
+from . import reader
 
 KST = timezone(timedelta(hours=9))
 BANK = 'https://m.knbank.co.kr/ib20/'
@@ -382,27 +383,13 @@ def audit(row,doc):
 def inspect(folder,products,targets,progress):
     source = Sources(folder,products)
     rows = source.collect(targets,progress)
-    program = folder/'readpdf'
-    if any(r.get('pdf') for r in rows):
-        subprocess.run(['swiftc',str(Path(__file__).with_name('public_text.swift')),'-o',str(program)],
-                       check=True,capture_output=True,timeout=120)
-
-    def read(key):
-        try:
-            data = subprocess.run([str(program),str(source.raw/key)],timeout=45,
-                                  check=True,capture_output=True)
-            return json.loads(data.stdout)
-        except (OSError,subprocess.SubprocessError,ValueError):
-            return None
-
     with ThreadPoolExecutor(max_workers=3) as pool:
         results = []
         keys = dict.fromkeys(r['pdf'] for r in rows if r.get('pdf'))
-        jobs = {key:pool.submit(read,key) for key in keys}
+        jobs = {key:pool.submit(reader.read,source.raw/key) for key in keys}
         for row in rows:
             doc = jobs[row['pdf']].result() if row.get('pdf') else None
             result = audit(row,doc)
             results.append(result)
             progress(len(results),len(rows),row['product'],True)
-    program.unlink(missing_ok=True)
     return results

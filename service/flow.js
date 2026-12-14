@@ -205,10 +205,10 @@ function drawFlow(previous) {
 const modules={
   Build:['실행 환경 준비','Verify.csproj','프로젝트 설정과 의존성','UiPath 실행 파일','디스크 여유 공간과 .NET 빌드 로그를 확인하세요.'],
   Load:['워크플로 로드','UiPath.Workflow','XAML 정의','실행 가능한 워크플로','XAML 구문과 활동 참조를 확인하세요.'],
-  PublicAudit:['상품별 공시 수집 및 대조','disclosures.py · PDFKit · Vision','상품번호, 공시 목록과 설명서','상품별 근거, 미확인 항목 및 차이','공시의 제목과 번호, 판매 클래스, 첨부파일 상태를 확인하세요.'],
+  PublicAudit:['상품별 공시 수집 및 대조','disclosures.py · PDFium · Tesseract','상품번호, 공시 목록과 설명서','상품별 근거, 미확인 항목 및 차이','공시의 제목과 번호, 판매 클래스, 첨부파일 상태를 확인하세요.'],
   DepositCatalog:['예금 목록 대조','deposits.cjs','은행 예금 목록과 저장된 상품번호','점검 대상 및 비교용 번호','공식 목록의 건수와 저장된 상품번호를 확인하세요.'],
   DepositCapture:['홈페이지·첨부 수집','deposits.cjs · Chrome','상품명과 상품번호','홈페이지 캡처, 상품설명서, 특약','상품번호, 제목, 첨부 주소와 Chrome 연결을 확인하세요.'],
-  DepositDocuments:['PDF 판독·OCR','documents.swift · Vision','중복을 제외한 첨부 PDF','본문, 페이지 이미지, OCR 텍스트','PDF 손상 여부와 OCR 판독 로그를 확인하세요.'],
+  DepositDocuments:['PDF 판독·OCR','reader.py · PDFium · Tesseract','중복을 제외한 첨부 PDF','본문, 페이지 이미지, OCR 텍스트','PDF 손상 여부와 OCR 판독 로그를 확인하세요.'],
   DepositAudit:['금리·가입 조건 대조','deposits.py','홈페이지 표시값, 설명서, 특약','상품별 판정 및 근거','조회일과 가입기간, 납입 단위, 지급 방식을 확인하세요.'],
   Publish:['결과 저장','실행 기록','완료된 점검 자료','상품별 원문, 결과와 실행 이력','저장 경로의 쓰기 권한과 남은 공간을 확인하세요.'],
   Collect:['공식 원문 수집','Collect.xaml','등록한 홈페이지와 첨부 주소','검증된 HTML 및 PDF','공식 첨부 번호와 기준 해시를 확인하세요.'],
