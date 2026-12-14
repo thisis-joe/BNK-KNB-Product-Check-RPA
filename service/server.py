@@ -150,7 +150,7 @@ def inspect():
             result = {key: (work / path).read_bytes() for key, (path, _) in outputs.items()}
             label = "상담 안내 구성"
             completed = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
-            summary, documents = handoff.prepare(work, result, completed, env)
+            summary, documents = handoff.prepare(work, result, completed)
             viewer = json.loads((work / "viewer.json").read_bytes())
             if [x["name"] for x in viewer["positions"]] != [x["name"] for x in summary["items"]]:
                 raise ValueError("점검 항목과 설명서 근거가 일치하지 않습니다.")

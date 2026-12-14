@@ -7,9 +7,11 @@ import re
 import smtplib
 import ssl
 import subprocess
+import tempfile
 from email.message import EmailMessage
 from email.utils import formatdate, make_msgid
 from pathlib import Path
+from urllib.parse import parse_qs, urlsplit
 from uuid import uuid4
 
 PRODUCT = "경남은행 다시 ON 정기예금"
@@ -87,7 +89,7 @@ def safe_csv(records):
     return out.getvalue().encode("utf-8-sig")
 
 
-def prepare(work, files, completed, env):
+def prepare(work, files, completed):
     rechecks = rows(files["/recheck.csv"])
     pending = {(group, name): action for group, name, _, _, action in rechecks[1:]}
     evidence = json.loads((work / "evidence.json").read_bytes())
@@ -112,25 +114,68 @@ def prepare(work, files, completed, env):
     source = (work / "data/sources.txt").read_text().splitlines()[0]
     desk = dict(id=uuid4().hex, product=PRODUCT, completed=completed, date=date or "미확인",
                 edition=edition or "미확인", source=source, items=items)
+    desk["mail"] = compose(desk, rechecks)
+    return desk, reports(desk, rechecks)
+
+
+def compose(desk, rechecks):
+    product = desk["product"]
     lines = [f"• {name} ({state}) — {basis}" for _, name, state, basis, _ in rechecks[1:]]
+    if desk.get("batch"):
+        lines = [f"• {item['group']} · {item['name']} ({item['state']}) — {item['why'] or item['state']}"
+                 for item in desk["items"] if item["pending"]]
     body = "\n".join(["안녕하세요. 상품 담당자님,", "",
-                      f"{PRODUCT} 상담을 위해 아래 {len(lines)}건의 확인을 요청드립니다.",
-                      f"점검 시각 {completed}  |  금리표 조회일 {desk['date']}  |  설명서 작성일 {desk['edition']}",
+                      f"{product} 상담을 위해 아래 {len(lines)}건의 확인을 요청드립니다.",
+                      f"점검 시각 {desk['completed']}  |  금리표 조회일 {desk['date']}  |  설명서 작성일 {desk['edition']}",
                       "", *lines, "", "금리는 적용일과 우대 조건을, 안내 문구는 설명서 원문을 기준으로 검토해 주세요.",
                       "고객에게 안내할 내용과 자료 수정이 필요한지 회신 부탁드립니다.", "", "감사합니다."])
-    mail = dict(subject=f"[확인 요청] {PRODUCT} · {len(lines)}건", body=body,
+    return dict(subject=f"[확인 요청] {product} · {len(lines)}건", body=body,
                 attachments=[CSV, PDF], **settings())
-    attachments = {}
-    if flagged:
-        try:
+
+
+def deposit_report(desk, completed):
+    """Build the report from the selected product only, including archived batch results."""
+    row = desk["audit"]["products"][0]
+    number = row["id"]
+    if not desk["id"].endswith("-" + number):
+        raise ValueError("점검 상품번호 불일치")
+    product = f"{desk['product']} (상품번호 {number})"
+    source = row.get("url", "")
+    url = urlsplit(source)
+    if (url.scheme != "https" or url.netloc != "m.knbank.co.kr" or
+            parse_qs(url.query).get("fnc_prd_no") != [number]):
+        source = ""
+    report = dict(product=product, completed=completed, date=desk["date"], edition=desk["edition"],
+                  source=source, items=desk["items"], batch=True)
+    rechecks = [["구분", "항목", "판정", "근거", "확인 사항"]]
+    for item in desk["items"]:
+        if not item["pending"]:
+            continue
+        labels = ("홈페이지", "상품설명서") if item["group"] == "거래 조건" else ("PDF 본문", "이미지 OCR")
+        basis = " · ".join(f"{label} {value or '미확인'}" for label, value in zip(labels, item["values"]))
+        rechecks.append([item["group"], item["name"], item["state"], basis,
+                         product + " · " + (item["why"] or item["state"])])
+    if len(rechecks) > 1:
+        report["mail"] = compose(report, rechecks)
+    return report, rechecks
+
+
+def reports(report, rechecks):
+    if len(rechecks) <= 1:
+        return {}
+    # Do not pass SMTP credentials, recipient details or unrelated evidence to Swift.
+    data = {k: report[k] for k in ("product", "completed", "date", "edition", "source", "items")}
+    data["batch"] = report.get("batch", False)
+    env = {k: v for k, v in os.environ.items() if not k.startswith("DISCLOSURE_")}
+    try:
+        with tempfile.TemporaryDirectory(prefix="knb-report-") as folder:
             subprocess.run(["/usr/bin/swift", str(Path(__file__).with_name("report.swift"))],
-                           input=json.dumps(desk, ensure_ascii=False).encode(), cwd=work, env=env,
+                           input=json.dumps(data, ensure_ascii=False).encode(), cwd=folder, env=env,
                            timeout=45, check=True)
-            attachments = {CSV: safe_csv(rechecks), PDF: (work / PDF).read_bytes()}
-        except (OSError, subprocess.SubprocessError):
-            mail.update(ready=False, error="첨부 보고서를 만들지 못했습니다. RPA 담당자에게 문의하세요.")
-    desk["mail"] = mail
-    return desk, attachments
+            return {CSV: safe_csv(rechecks), PDF: (Path(folder) / PDF).read_bytes()}
+    except (OSError, subprocess.SubprocessError):
+        report["mail"].update(ready=False, error="첨부 보고서를 만들지 못했습니다. RPA 담당자에게 문의하세요.")
+        return {}
 
 
 def settings():

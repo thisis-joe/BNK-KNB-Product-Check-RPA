@@ -10,6 +10,7 @@ struct Item: Decodable {
 struct Report: Decodable {
     let product, completed, date, edition, source: String
     let items: [Item]
+    let batch: Bool?
 }
 let report = try JSONDecoder().decode(Report.self, from: FileHandle.standardInput.readDataToEndOfFile())
 let file = URL(fileURLWithPath: "상품점검보고서.pdf")
@@ -59,8 +60,10 @@ func begin() {
     write(line(report.product, 19, ink, bold: true))
     write(line("금리표 조회일 \(report.date)    ·    설명서 작성일 \(report.edition)    ·    전체 \(report.items.count)건 중 확인 요청 \(count)건", 10, muted))
     let link = CGRect(x: 42, y: paper.height - y - 15, width: 100, height: 15)
-    ctx.setURL(URL(string: report.source)! as CFURL, for: link)
-    write(line("공식 상품 페이지 ↗", 10, blue))
+    if !report.source.isEmpty, let url = URL(string: report.source) {
+        ctx.setURL(url as CFURL, for: link)
+        write(line("공식 상품 페이지 ↗", 10, blue))
+    }
     let start = y
     y = 790
     write(line("표시값 차이와 검색 실패만으로 오류를 확정할 수 없습니다. 가입일 고시와 원문을 확인하세요.                \(page)  /  내부 검토용", 9, muted))
@@ -69,7 +72,7 @@ func begin() {
 
 for pending in [true, false] {
     for item in report.items where item.pending == pending {
-        let labels = item.group == "거래 조건" ? ["홈페이지", "설명서 1쪽"] : ["PDF 본문", "이미지 OCR"]
+        let labels = item.group == "거래 조건" ? ["홈페이지", report.batch == true ? "상품설명서" : "설명서 1쪽"] : ["PDF 본문", "이미지 OCR"]
         let status = pending ? "확인 요청" : "점검 완료"
         var block = [
             line("\(item.group)   /   \(item.name)      ·      \(status)    (\(pending ? item.state : item.label))", 12, pending ? amber : blue, bold: true),
