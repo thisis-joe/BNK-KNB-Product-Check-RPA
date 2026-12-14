@@ -150,9 +150,23 @@ details[open] summary:after{transform:rotate(225deg);margin-bottom:0}
 #audit tr:last-child td{border-bottom:none}
 #audit :is(th,td):first-child{text-align:left}
 #audit tr.flag td:last-child{color:var(--deep);font-weight:700}
-.documentHead{padding:6px 14px;min-height:49px;background:var(--bg);border-bottom:1px solid var(--line);flex-wrap:wrap;font-size:14px}
+.documentHead{padding:8px 10px;min-height:49px;background:var(--bg);border-bottom:1px solid var(--line);flex-wrap:wrap;font-size:14px}
 .documentHead #edition{border:0;padding:0}
+#documentCards{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;flex:1 1 265px;min-width:0}
+#documentCards label{display:grid;grid-template-columns:16px 1fr;gap:2px 7px;align-content:center;align-items:center;
+  border:1px solid var(--border);border-radius:9px;background:white;padding:7px 9px;line-height:1.35;cursor:pointer}
+#documentCards input{width:15px;height:15px;margin:0;accent-color:var(--brand);cursor:inherit}
+@media(max-width:360px){#documentCards label{padding-inline:4px}}
+#documentCards span{grid-column:1/-1;font-size:12px;color:var(--sub)}
+#documentCards label:has(:checked){border-color:var(--brand);background:var(--pale);color:var(--deep)}
+#documentCards label:has(:focus-visible){outline:2px solid var(--deep);outline-offset:2px}
+#documentCards input:focus-visible{outline:0}
+#documentCards label:has(:enabled):hover{border-color:var(--brand)}
+#documentCards label:has(:disabled){border-style:dashed;background:var(--bg);color:var(--sub);cursor:default}
 #source{min-height:49px;text-wrap:balance}
+@media(min-width:821px){
+  .documents:has(#documentCards:not([hidden])) #source{min-height:71px;display:flex;align-items:center;gap:4px}
+}
 #source a,#download{color:var(--brand);text-decoration:underline;text-underline-offset:3px}
 #source a:hover,#download:hover{color:var(--deep);text-decoration-thickness:2px}
 #download{margin-left:auto;font-size:13px;white-space:nowrap;font-weight:650}

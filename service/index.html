@@ -162,9 +162,18 @@
             </section>
             <section class="document">
               <div class="row documentHead">
-                <select id="documentType" aria-label="첨부 원문 선택" hidden>
-                  <option value="description">상품설명서</option><option value="terms">특약</option>
-                </select>
+                <div id="documentCards" role="radiogroup" aria-label="첨부 원문 선택" hidden>
+                  <label>
+                    <input type="radio" name="attachmentType" id="descriptionCard" value="description" checked aria-controls="paper" aria-describedby="descriptionMeta">
+                    <b>상품설명서</b>
+                    <span id="descriptionMeta" aria-hidden="true"></span>
+                  </label>
+                  <label>
+                    <input type="radio" name="attachmentType" id="termsCard" value="terms" aria-controls="paper" aria-describedby="termsMeta">
+                    <b>특약</b>
+                    <span id="termsMeta" aria-hidden="true"></span>
+                  </label>
+                </div>
                 <h3 id="edition"></h3>
                 <a id="download" hidden download></a>
               </div>
