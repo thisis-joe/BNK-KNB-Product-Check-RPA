@@ -84,7 +84,7 @@ def evaluate(row, description, terms):
     maximum = extract("연최고"+RATE,top)
     pdf_base = extract(r"기본이율\(연%,세전\)\d+개월연"+RATE,pdf)
     pdf_bonus = extract("거래감사특별금리로가입고객전원에게"+RATE,pdf)
-    pdf_max = extract("최고이율최고연"+RATE,pdf)
+    pdf_max = extract(r"최고이율(?:\(연%,세전\))?최고연"+RATE,pdf)
     special = extract("거래감사특별금리로가입고객전원에게"+RATE,contract)
     checks = []
     for label, web, other, rider in [

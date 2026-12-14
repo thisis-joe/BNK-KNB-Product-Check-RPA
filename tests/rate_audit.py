@@ -21,6 +21,12 @@ ROW = dict(top="기본2.30%(세전,12개월) 연 최고 3.60%",
 
 
 class Audit(unittest.TestCase):
+    def test_maximum_rate_heading(self):
+        change = PDF.replace('최고이율 최고','최고이율 (연%,세전) 최고')
+        self.assertEqual(evaluate(ROW,change,TERMS)['checks'][-1]['status'], '수치 동일')
+        invalid = change.replace('최고이율 (연%,세전)', '최고이율 (연%,세후)')
+        self.assertEqual(evaluate(ROW,invalid,TERMS)['checks'][-1]['status'], '보류')
+
     def test_dates(self):
         result = evaluate(ROW, PDF, TERMS)
         self.assertEqual(result['warnings'], [])

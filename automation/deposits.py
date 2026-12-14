@@ -78,10 +78,17 @@ def pdf_rates(pdf, month):
         hits = [base for n,unit,base,_ in values if int(n)*(12 if unit=='년' else 1)==int(month)]
         if len(hits)==1:
             return hits[0],None,None
+    # PDFium reads the left-hand rate label and its footnote before the columns.
+    # Match that entire heading, including the tax basis, for the alternate layout.
+    heading = r'기본이율\(연,세전\)(?:※[^%※]{1,90}?)?'
     triple = extract(r'계약기간기본이율우대이율최대이율\(연,세전\)'+month+'개월'+RATE*3,pdf)
+    if not triple:
+        triple = extract(heading+r'계약기간기본이율우대이율최대이율'+month+'개월'+RATE*3,pdf)
     if triple:
         return triple
     horizontal = extract(r'기본이율(?:가입|계약)기간((?:\d+개월)+)\(연,세전\)기본이율((?:[\d.]+%)+)',pdf)
+    if not horizontal:
+        horizontal = extract(heading+r'(?:가입|계약)기간((?:\d+개월)+)기본이율((?:[\d.]+%)+)',pdf)
     if horizontal:
         periods = re.findall(r'(\d+)개월',horizontal[0])
         values = re.findall(RATE,horizontal[1])
@@ -91,6 +98,8 @@ def pdf_rates(pdf, month):
     if span and int(span[0])<=int(month)<=int(span[1]):
         return span[2],None,None
     matrix = extract(r'계약기간((?:\d+개월~\d+개월미만)+\d+개월)기본이율연이율((?:[\d.]+%)+)\(연,세전\)',pdf)
+    if not matrix:
+        matrix = extract(heading+r'계약기간((?:\d+개월~\d+개월미만)+\d+개월)연이율((?:[\d.]+%)+)',pdf)
     if matrix:
         ranges = re.findall(r'(\d+)개월(?:~(\d+)개월미만)?',matrix[0])
         values = re.findall(RATE,matrix[1])
@@ -123,6 +132,11 @@ def balance_rates(table,pdf):
     split = re.fullmatch(r'([\d,]+)원미만'+RATE+r'\1원이상'+RATE,body)
     web = flat[1] if flat else split[2] if split and Decimal(split[2])==Decimal(split[3]) else None
     other = extract(r'(?:기본이율:?|적용이율(?:\(연(?:이율|%),세전\))?(?:이율)?)(?:연)?'+RATE,pdf)
+    if not other:
+        # One shared rate row, with no additional balance tiers or category rates.
+        other = extract(r'적용이율\((?:단위:연이율|연%),세전\)구분'
+                        r'(?:보통예금|저축예금|기업자유예금)(?:,?(?:보통예금|저축예금|기업자유예금))*이율'
+                        +RATE+r'(?=※)',pdf)
     return web,other
 
 
