@@ -37,6 +37,6 @@ curl -fsS https://knb-rpa.thisis-joe.com/api/status
 
 두 요청 모두 로그인 없이 HTTP 200을 반환해야 한다. 웹 로그는 `docker --context desktop-linux logs --tail 30 knb-rpa`, 실행기 로그는 `~/.local/knb-rpa/runner.log`에서 확인한다.
 
-예금 결과는 `app/.local/deposits`, 단건 이력과 원문은 `app/.local/history/18765`에 누적한다. 정기 점검 예약은 맥 미니에 남아 있으며 맥북과 자동 동기화하지 않는다. 최초 배포 때 2026-12-13 예금 62건과 이력을 복사했다. 단건 실행 직후의 상담 화면과 보고서는 메모리에 있어 실행기 재시작 후 다시 점검해야 한다.
+전체 상품별 점검 결과는 `app/.local/deposits`, 단건 이력과 원문은 `app/.local/history/18765`에 누적한다. 정기 점검 예약은 맥 미니에 남아 있으며 맥북과 자동 동기화하지 않는다. 최초 배포 때 2026-12-13 예금 62건과 이력을 복사했다. 단건 실행 직후의 상담 화면과 보고서는 메모리에 있어 실행기 재시작 후 다시 점검해야 한다.
 
 외부 연결만 철회하려면 Cloudflare에서 이 호스트의 공개 경로와 DNS 레코드만 제거한다. 맥북 서비스까지 내리려면 위 운영 폴더에서 `docker --context desktop-linux compose --env-file compose.env -f app/deploy/compose.yaml down`과 `launchctl bootout "gui/$(id -u)/local.joseph.knb-rpa"`를 실행한다. 다음 로그인 때도 꺼 두려면 해당 plist를 LaunchAgents 밖으로 옮긴다.
