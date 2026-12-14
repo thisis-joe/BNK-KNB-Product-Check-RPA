@@ -266,7 +266,7 @@ function zoomStep(value, direction) {
   return zoomLevels[Math.max(0, Math.min(zoomLevels.length-1, zoomLevels.indexOf(value)+direction))];
 }
 
-// The description is paged. Terms use one scrollable stack with page shortcuts.
+// Each PDF scrolls independently. The highlighted page remains the locate target.
 function createViewer(type, title) {
   const terms = type === 'terms';
   const fragment = $('pdfViewer').content.cloneNode(true);
@@ -276,7 +276,7 @@ function createViewer(type, title) {
     if (terms) el.id = 'terms' + el.id[0].toUpperCase() + el.id.slice(1);
     if (el.tagName === 'BUTTON') el.setAttribute('aria-label', title+' '+(el.getAttribute('aria-label') || el.textContent));
   }
-  const {paper, sheet, image, mark, tools, unavailable} = ui;
+  const {paper, sheet, tools, unavailable} = ui;
   paper.setAttribute('aria-label', title + ' 원문');
   $(type+'View').append(fragment);
   const download = $(terms ? 'termsDownload' : 'download');
@@ -284,8 +284,6 @@ function createViewer(type, title) {
 
   function controls(n) {
     page = n;
-    ui.prev.disabled = n <= 1;
-    ui.next.disabled = n >= pages.length;
     ui.page.textContent = n + ' / ' + pages.length;
     ui.minus.disabled = zoom === zoomLevels[0];
     ui.plus.disabled = zoom === zoomLevels.at(-1);
@@ -294,7 +292,7 @@ function createViewer(type, title) {
 
   function position() {
     if (paper.hidden || !paper.clientWidth || !pages.length) return;
-    const targetSheet = terms ? sheets[page-1] : sheet;
+    const targetSheet = sheets[page-1];
     const highlight = targetSheet.querySelector('.sourceMark');
     const center = (paper.scrollWidth - paper.clientWidth) / 2;
     let target = paper.clientHeight * .42;
@@ -306,7 +304,7 @@ function createViewer(type, title) {
         target = Math.max(55, Math.min(offset, paper.clientHeight - 75));
     }
     if (terms) target = Math.max(22, Math.min(target, (paper.clientHeight-highlight.offsetHeight)/2));
-    const top = terms ? targetSheet.offsetTop : 0;
+    const top = targetSheet.offsetTop;
     paper.scrollTop = highlight.hidden ? top : Math.max(top, top + highlight.offsetTop - target);
     const labelLeft = highlight.offsetLeft - highlight.firstElementChild.offsetWidth;
     paper.scrollLeft = highlight.hidden || anchor?.start > .07 ? center : Math.min(center, labelLeft);
@@ -326,33 +324,24 @@ function createViewer(type, title) {
   function showPage(n) {
     if (!pages[n-1]) return;
     controls(n);
-    if (!terms) {
-      const key = [desk.id, serial, n].join('-');
-      if (image.dataset.page !== key) {
-        image.dataset.page = key;
-        image.src = serial ? desk.audit.images[pages[n-1]] : 'data:image/jpeg;base64,'+pages[n-1];
-        image.alt = desk.product+' '+title+' '+n+'쪽';
-      }
-      highlightPage(mark,n);
-    }
     position();
   }
 
-  function stackTerms() {
-    const start = anchor?.clause?.[0]?.page || anchor?.page || 1;
+  function stackPages() {
+    const start = (terms && anchor?.clause?.[0]?.page) || anchor?.page || (!serial && selected.page) || 1;
     sheets = pages.map((file,i) => {
       const n = i+1;
       const block = sheet.cloneNode(true);
       const img = block.querySelector('img');
       const line = block.querySelector('.sourceMark');
-      block.id = 'termsSheet'+n;
-      img.id = 'termsImage'+n;
-      line.id = n === start ? 'termsMark' : 'termsMark'+n;
-      line.firstElementChild.textContent = '특약';
+      block.id = sheet.id+n;
+      if (terms || i) img.id += n;
+      if (n !== start) line.id += n;
+      if (terms) line.firstElementChild.textContent = '특약';
       highlightPage(line,n);
-      img.alt = desk.product+' 특약 '+n+'쪽';
+      img.alt = desk.product+' '+title+' '+n+'쪽';
       img.onerror = () => { if (block.isConnected) unavailable.hidden = false; };
-      if (n === anchor?.page && !anchor.clause) {
+      if (terms && n === anchor?.page && !anchor.clause) {
         img.onload = () => {
           if (!block.isConnected) return;
           const span = legacyParagraph(img,anchor.y);
@@ -364,7 +353,7 @@ function createViewer(type, title) {
           if (page === n) position();
         };
       }
-      img.src = desk.audit.images[file];
+      img.src = serial ? desk.audit.images[file] : 'data:image/jpeg;base64,'+file;
       return block;
     });
     paper.replaceChildren(...sheets);
@@ -411,36 +400,26 @@ function createViewer(type, title) {
     if (!pages.length) return clear();
     zoom = 100;
     paper.style.setProperty('--zoom','100%');
-    showPage(terms ? stackTerms() : anchor?.page || (original && selected.page) || 1);
+    showPage(stackPages());
   }
 
   function clear() {
     pages = [];
     sheets = [];
     anchor = null;
-    if (terms) paper.replaceChildren();
-    image.removeAttribute('src');
-    delete image.dataset.page;
+    paper.replaceChildren();
     download.removeAttribute('href');
   }
 
-  if (terms) {
-    paper.onscroll = () => {
-      if (!sheets.length) return;
-      const y = paper.scrollTop + paper.clientHeight * .4;
-      const index = sheets.findIndex(el => el.offsetTop + el.offsetHeight > y);
-      if (index >= 0 && index+1 !== page) controls(index+1);
-    };
-  } else {
-    image.onload = position;
-    image.onerror = () => { if (image.hasAttribute('src')) unavailable.hidden = false; };
-  }
+  paper.onscroll = () => {
+    const y = paper.scrollTop + paper.clientHeight * .4;
+    const index = sheets.findIndex(el => el.offsetTop + el.offsetHeight > y);
+    if (index >= 0 && index+1 !== page) controls(index+1);
+  };
   new ResizeObserver(position).observe(paper);
-  ui.prev.onclick = () => showPage(page-1);
-  ui.next.onclick = () => showPage(page+1);
   ui.minus.onclick = () => resize(zoomStep(zoom,-1));
   ui.plus.onclick = () => resize(zoomStep(zoom,1));
-  ui.locate.onclick = () => showPage(anchor?.clause?.[0]?.page || anchor.page);
+  ui.locate.onclick = () => showPage((terms && anchor.clause?.[0]?.page) || anchor.page);
   return {load, position, clear};
 }
 

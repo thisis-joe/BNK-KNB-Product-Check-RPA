@@ -165,6 +165,16 @@ const {readFile} = require('node:fs/promises');
     };
     await highlightedInView();
     await checkDownload('#termsDownload',terms,'특약');
+    assert.equal(await page.locator('#paper .sheet').count(),desk.pages.length);
+    for (const [index,file] of desk.pages.entries()) {
+      await checkImage('#sheet'+(index+1)+' img','data:image/jpeg;base64,'+file);
+    }
+    await page.focus('#paper');
+    await page.keyboard.press('End');
+    await page.waitForFunction(()=>document.querySelector('#page').textContent==='4 / 4');
+    assert.equal(await page.textContent('#termsPage'),'2 / 3');
+    await page.click('#locate');
+    await page.waitForFunction(()=>document.querySelector('#page').textContent==='1 / 4');
     await page.click('#plus');
     const descriptionState = () => page.locator('#paper').evaluate(el=>[el.scrollTop,el.scrollLeft,
       document.querySelector('#page').textContent, document.querySelector('#scale').textContent]);
@@ -172,11 +182,11 @@ const {readFile} = require('node:fs/promises');
     assert.equal(await page.textContent('#termsPage'),'2 / 3');
     assert.equal(await page.textContent('#termsMark'),'특약');
     assert(await page.isEnabled('#termsLocate'));
-    await page.click('#termsPrev');
+    assert.equal(await page.locator('#prev,#next,#termsPrev,#termsNext').count(),0);
     for (const [index,file] of terms.pages.entries()) {
-      if(index) await page.click('#termsNext');
       await checkImage('#termsImage'+(index+1),audit.images[file]);
-      assert.equal(await page.textContent('#termsPage'),(index+1)+' / 3');
+      await page.locator('#termsSheet'+(index+1)).evaluate(el=>el.parentElement.scrollTop=el.offsetTop);
+      await page.waitForFunction(n=>document.querySelector('#termsPage').textContent===n+' / 3',index+1);
     }
     await page.click('#termsLocate');
     assert.equal(await page.textContent('#termsPage'),'2 / 3');

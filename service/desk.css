@@ -158,8 +158,8 @@ details[open] summary:after{transform:rotate(225deg);margin-bottom:0}
 #terms{border-top:1px solid var(--border)}
 #termsStatus{margin:10px 14px}
 #termsPaper{height:clamp(260px,36vh,435px)}
-#termsPaper img{aspect-ratio:auto 1/1.414}
-#termsPaper .sheet+.sheet{margin-top:8px}
+.pageCount{font-variant-numeric:tabular-nums;color:var(--sub);margin-right:6px}
+.paper .sheet+.sheet{margin-top:8px}
 @media(min-width:821px){
   .documents:has(#terms:not([hidden])) #webPaper{max-height:clamp(560px,72vh,690px)}
   #descriptionView:has(+ #terms #termsPaper:not([hidden])) .paper{max-height:clamp(290px,40vh,395px)}
@@ -188,7 +188,7 @@ details[open] summary:after{transform:rotate(225deg);margin-bottom:0}
 .tools button{min-width:34px;min-height:34px;padding:2px 7px}
 .paper{position:relative;overflow:auto;background:var(--line);max-height:435px;overscroll-behavior:contain}
 .sheet{position:relative;width:var(--zoom,100%);margin-inline:auto;background:white}
-.sheet img{display:block;width:100%}
+.sheet img{display:block;width:100%;aspect-ratio:auto 1/1.414}
 .sourceMark{position:absolute;pointer-events:none;background:#ffda4045;outline:2px solid #6241bb;border-radius:2px}
 .sheet .sourceMark{left:7%;right:7%;height:2.5%;transform:translateY(-50%)}
 .sheet .sourceMark.clause{transform:none}
