@@ -311,6 +311,27 @@ def evidence(pages,label):
     return ''
 
 
+def card_cover(title, attachment, doc):
+    # A file label alone cannot establish identity. Require a complete cover
+    # line or two adjacent lines as well. Keep class and card type qualifiers.
+    if 1 not in doc['ocr']:
+        return None
+
+    def key(text):
+        return re.sub(r'(?<=[a-z])-(?=[가-힣])', '', compact(text))
+
+    expected = key(title)
+    label = re.sub(r'(?:상품)?안내장$', '', key(attachment))
+    if label != expected and re.sub('신용카드$', '카드', label) != expected:
+        return None
+    lines = doc.get('cover', [])
+    for index, line in enumerate(lines):
+        for candidate in (line, ' '.join(lines[index:index+2])):
+            if key(candidate) == expected:
+                return '1쪽 표지 · '+candidate
+    return None
+
+
 def audit(row,doc):
     p = row['product']
     group = p['group']
@@ -331,6 +352,10 @@ def audit(row,doc):
     if row['document'] and pages:
         title = candidate[0]['name'] if candidate else p['name']
         identified = fund_key(title) in name_key(' '.join(pages[:2]))
+        cover = None
+        if group=='카드' and not identified:
+            cover = card_cover(title, row['document'][0], doc)
+            identified = bool(cover)
         if candidate:
             manager = re.search(r'운용사\s+(.+?)\s+상품정보',web)
             identified = (identified and manager and compact(manager[1]) in compact(' '.join(pages))
@@ -342,9 +367,10 @@ def audit(row,doc):
             result.update(pdf=row['pdf'],documentUrl=row['document'][1],filename=row['document'][0], pageCount=doc['total'],ocr=doc['ocr'])
             if len(pages)<doc['total']:
                 checks.append(check('판독 범위',f"총 {doc['total']}쪽 중 앞 {len(pages)}쪽 판독"))
+            document_name = cover or title+(' · '+candidate[1] if candidate else '')
             checks.append(check('판매 클래스 대조' if candidate else '설명서 상품명',
                                 p['name'] if web else '공시 코드 '+p['id'],
-                                title+(' · '+candidate[1] if candidate else '') if identified else '상품명 직접 대조 불가',
+                                document_name if identified else '상품명 직접 대조 불가',
                                 '명칭 확인' if identified else '확인 필요'))
     elif not result['errors']:
         reason = '공시와 연결할 고유 펀드·설명서 미확인' if group=='퇴직연금 수익증권' else '대표 설명서 미게시 또는 후보 복수'
