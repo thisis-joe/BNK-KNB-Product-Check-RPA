@@ -668,33 +668,45 @@ function productURL(row) {
   return null;
 }
 
-function showVersion() {
-  const audit = desk.audit;
-  version = audit.products[$('version').selectedIndex];
-  const f = version.fields;
-  const multiple = audit.products.length > 1;
-  $('version').hidden = !multiple;
-  const alternate = version !== audit.products[0];
-  const alerts = alternate ? [
-    '비교용 공시입니다. 상담 문구는 점검 대상 '+audit.products[0].id+' 기준입니다.',
-    ...version.warnings
-  ] : [...audit.errors, ...version.warnings.filter(message=>/오류|실패|누락|불일치/.test(message))];
-  text('difference', alerts.join(' '));
-  text('auditTitle', '공시 상세 · '+version.id);
-  text('dates', '홈페이지 제·개정 '+(f.webRevision || '미확인')+' · 설명서 작성 '+(f.edition || '미확인'));
-  text('effective', '특약 제·개정 '+(f.revision || '미확인')+' · 시행 '+(f.effective || '미확인')+' · 기존 가입자 '+(f.existing || '미확인'));
-  const change = version.differences?.length ? ['점검 대상과 다른 항목 · '+version.differences.map(itemTitle).join(', ')] : [];
-  text('auditWarnings', [...audit.errors,...version.warnings,...change].join('\n').replaceAll('상단 기본과 표 약정의 차이','기본금리와 약정금리의 차이'));
-  text('rateTerm', f.months ? f.months+'개월' : f.balance ? '잔액 기준' : '기간 미확인');
-  const rows = $('auditRows');
-  rows.replaceChildren();
-  for (const check of version.checks) {
+function showSourceNumbers(products, captured) {
+  const primary = products[0];
+  text('homeNumber', captured ? '상품번호 '+primary.id : '');
+  for (const type of ['description','terms']) {
+    const file = primary?.files?.[type];
+    const ids = file && !primary.unverified?.includes(type) ? products
+      .filter(p => p.files?.[type] === file && !p.unverified?.includes(type))
+      .map(p => p.id) : [];
+    text(type+'Number', ids.length ? (ids.length > 1 ? '공통 상품번호 ' : '상품번호 ')+ids.join(' · ') : '');
+  }
+}
+
+function disclosureSection(product, index) {
+  const section = $('disclosure').content.firstElementChild.cloneNode(true);
+  const write = (name, value) => { section.querySelector('.'+name).textContent = value; };
+  section.querySelector('h3').textContent = (index ? '같은 이름의 상품 · ' : '선택한 상품 · ')+product.id;
+  const f = product.fields;
+  write('dates', '홈페이지 제·개정 '+(f.webRevision || '미확인')+' · 설명서 작성 '+(f.edition || '미확인'));
+  write('effective', '특약 제·개정 '+(f.revision || '미확인')+' · 시행 '+(f.effective || '미확인')+' · 기존 가입자 '+(f.existing || '미확인'));
+  const change = product.differences?.length ? ['점검 대상과 다른 항목 · '+product.differences.map(itemTitle).join(', ')] : [];
+  write('auditWarnings', [...(index ? [] : desk.audit.errors),...product.warnings,...change].join('\n').replaceAll('상단 기본과 표 약정의 차이','기본금리와 약정금리의 차이'));
+  write('rateTerm', f.months ? f.months+'개월' : f.balance ? '잔액 기준' : '기간 미확인');
+  const rows = section.querySelector('.auditRows');
+  for (const check of product.checks) {
     const row = rows.insertRow();
     if (check.status !== '수치 동일') row.className = 'flag';
     const rider = /우대/.test(check.label) ? check.terms : '—';
     for (const value of [itemTitle(check.label), check.web, check.pdf, rider, check.status])
       row.insertCell().textContent = value || '미확인';
   }
+  return section;
+}
+
+function showDisclosure() {
+  const audit = desk.audit;
+  version = audit.products[0];
+  const f = version.fields;
+  const alerts = [...audit.errors, ...version.warnings.filter(message=>/오류|실패|누락|불일치/.test(message))];
+  text('difference', alerts.join(' '));
   const url = productURL(version);
   for (const link of [$('homeLink'), $('snapshotLink')]) {
     if (url) {
@@ -712,11 +724,11 @@ function showVersion() {
   descriptionView.load(version);
   termsView.load(version);
 }
-$('version').onchange = showVersion;
 
 function showSources(item, condition) {
   const captured = !!desk.audit?.products?.[0]?.shots && Object.keys(desk.audit.products[0].shots).length > 0;
   if ($('audit').open) $('audit').close();
+  showSourceNumbers(desk.audit?.products || [], captured);
   $('sourceOptions').hidden = !captured || !condition;
   text('difference', '');
   $('captures').hidden = !captured;
@@ -731,9 +743,7 @@ function showSources(item, condition) {
     }
   }
   if (captured) {
-    $('version').replaceChildren(...desk.audit.products.map((row,i) =>
-      new Option((i ? '비교용 · ' : '점검 대상 · ')+row.id,row.id)));
-    showVersion();
+    showDisclosure();
     return;
   }
   clearCapture();
@@ -870,7 +880,11 @@ $('copy').onclick = async () => {
   }
 };
 
-$('showAudit').onclick = () => $('audit').showModal();
+$('showAudit').onclick = () => {
+  $('disclosures').replaceChildren(...desk.audit.products.map(disclosureSection));
+  $('disclosures').scrollTop = 0;
+  $('audit').showModal();
+};
 for (const dialog of [mail, ops, $('audit')]) {
   dialog.querySelectorAll('.close').forEach(button => button.onclick = () => dialog.close());
   const outside = event => {

@@ -82,7 +82,13 @@ const base = process.env.BASE || 'http://127.0.0.1:8769/';
         await page.locator('#list button').filter({hasText:'거래감사 우대금리'}).click();
         assert.match(await page.textContent('#phrase'), /1\.45%.*1\.30%.*특약에는 1\.30%/);
       }
-      assert.equal(await page.inputValue('#version'),row.id);
+      assert.equal(await page.textContent('#homeNumber'),'상품번호 '+row.id);
+      assert.equal(await page.locator('#evidence select').count(),0);
+      for (const type of ['description','terms']) {
+        const label=await page.textContent('#'+type+'Number');
+        if (label) assert(row.files.includes(type) && label.includes(row.id),row.id);
+        if (!row.files.includes(type)) assert.equal(label,'');
+      }
       assert.equal(await page.isVisible('#termsTools'),row.files.includes('terms'));
       assert.equal(await page.isVisible('#termsPaper'),row.files.includes('terms'));
       if (!row.files.includes('terms')) {

@@ -107,57 +107,59 @@ const {readFile} = require('node:fs/promises');
     assert(!await page.isVisible('#audit'));
     await page.click('#showAudit');
     assert(await page.isVisible('#audit'));
-    assert.equal(await page.locator('#auditRows .flag').count(),3);
+    assert.equal(await page.locator('#evidence select').count(),0);
+    assert.equal(await page.textContent('#homeNumber'),'상품번호 '+original.id);
+    for (const field of ['description','terms']) {
+      assert.equal(original.files[field],alternate.files[field]);
+      assert.equal(await page.textContent('#'+field+'Number'),'공통 상품번호 '+original.id+' · '+alternate.id);
+    }
+    const disclosures = page.locator('#disclosures section');
+    assert.equal(await disclosures.count(),2);
+    assert.match(await disclosures.first().innerText(),/0000211861/);
+    assert.equal(await disclosures.first().locator('.flag').count(),3);
+    assert.match(await disclosures.last().innerText(),/0000211992[\s\S]*개정일 오류/);
+    assert.equal(await disclosures.last().locator('.flag').count(),0);
     await page.keyboard.press('Escape');
     assert(!await page.isVisible('#audit'));
     assert(await capture.isVisible());
-    const originalGuidance = await phrase();
-    for (const row of [original, alternate]) {
-      await page.selectOption('#version',row.id);
-      assert.equal(await phrase(), originalGuidance);
-      const kst = new Date(Date.parse(row.captured)+9*3600000).toISOString().slice(0,19).replace('T',' ');
-      assert.equal(await page.textContent('#captureTime'),kst);
-      assert.equal(await page.getAttribute('#captureTime','datetime'),row.captured);
-      assert.equal(await page.getAttribute('#homeLink','href'),row.url);
-      assert.equal(await page.getAttribute('#snapshotLink','href'),row.url);
-      for (const section of ['full','history','info','links','rates','top']) assert(row.shots[section]);
-      // Some earlier disclosures have an empty tab with no available capture.
-      if (row===original) assert(row.shots.maturity && row.shots.early);
-      const order = row.fullExpanded ? ['full'] :
-        ['top','info','rates','maturity','early','links','history'].filter(k=>row.shots[k]);
-      assert.equal(await page.locator('#snapshotLink img').count(),order.length);
-      for (const key of order)
-        await checkImage('#snapshotLink [data-shot="'+key+'"] img',audit.images[row.shots[key]]);
-      assert.equal(await page.isVisible('#legacyShots'),!row.fullExpanded);
-      await page.focus('#webPaper');
-      await page.keyboard.press('End');
-      await page.waitForFunction(()=>{
-        const el=document.querySelector('#webPaper');
-        return el.scrollHeight>el.clientHeight && el.scrollTop+el.clientHeight>=el.scrollHeight-1;
-      });
-    }
-    assert.equal(await page.locator('#auditRows .flag').count(),0);
-    assert.match(await page.textContent('#difference'),/상담 문구.*점검 대상.*개정일 오류/);
-    await page.click('#showAudit');
-    assert.match(await page.textContent('#auditTitle'), /0000211992/);
-    assert.match(await page.textContent('#auditWarnings'),/개정일 오류/);
-    await page.click('#audit .close');
+    assert.doesNotMatch(await page.textContent('#difference'),/비교용|2026.08.00/);
+    const row = original;
+    const kst = new Date(Date.parse(row.captured)+9*3600000).toISOString().slice(0,19).replace('T',' ');
+    assert.equal(await page.textContent('#captureTime'),kst);
+    assert.equal(await page.getAttribute('#captureTime','datetime'),row.captured);
+    assert.equal(await page.getAttribute('#homeLink','href'),row.url);
+    assert.equal(await page.getAttribute('#snapshotLink','href'),row.url);
+    for (const section of ['full','history','info','links','rates','top']) assert(row.shots[section]);
+    // Some earlier disclosures have an empty tab with no available capture.
+    assert(row.shots.maturity && row.shots.early);
+    const order = row.fullExpanded ? ['full'] :
+      ['top','info','rates','maturity','early','links','history'].filter(k=>row.shots[k]);
+    assert.equal(await page.locator('#snapshotLink img').count(),order.length);
+    for (const key of order)
+      await checkImage('#snapshotLink [data-shot="'+key+'"] img',audit.images[row.shots[key]]);
+    assert.equal(await page.isVisible('#legacyShots'),!row.fullExpanded);
+    await page.focus('#webPaper');
+    await page.keyboard.press('End');
+    await page.waitForFunction(()=>{
+      const el=document.querySelector('#webPaper');
+      return el.scrollHeight>el.clientHeight && el.scrollTop+el.clientHeight>=el.scrollHeight-1;
+    });
     await page.click('#webLocate');
     assert(await page.locator('#webPaper').evaluate(el=>{
       const mark = document.querySelector('#webMark').getBoundingClientRect();
       const paper = el.getBoundingClientRect();
       return mark.top >= paper.top && mark.bottom <= paper.bottom;
     }));
-    await checkCaptureMark(alternate,'contract');
+    await checkCaptureMark(original,'contract');
     await page.click('#larger');
-    await checkCaptureMark(alternate,'contract');
+    await checkCaptureMark(original,'contract');
     assert.equal(await page.textContent('#magnification'),'125%');
     await page.click('#smaller');
     assert.equal(await page.locator('#documentType, #documentCards').count(),0);
     assert(await page.isVisible('#paper'));
     assert(await page.isVisible('#termsPaper'));
     assert(await page.isVisible('#termsTools'));
-    const terms = audit.documents[alternate.files.terms];
+    const terms = audit.documents[original.files.terms];
     assert.equal(terms.pages.length,3);
     await checkImage('#termsImage2',audit.images[terms.pages[1]]);
     const highlightedInView = async () => {
@@ -254,7 +256,7 @@ const {readFile} = require('node:fs/promises');
       assert(await page.isVisible('#noticeScope'));
       assert(!await page.isVisible('#showAudit'));
       assert(!await page.isVisible('#audit'));
-      assert(!await page.isVisible('#version'));
+      assert.equal(await page.textContent('#homeNumber'),'상품번호 '+original.id);
       await page.click('#extracts summary');
       assert(await page.isVisible('#recognized'));
       assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
@@ -334,6 +336,7 @@ const {readFile} = require('node:fs/promises');
     assert.doesNotMatch(await phrase(), /%p|약정금리|미확인/);
     assert(!await capture.isVisible());
     assert(await page.isVisible('#webRows'));
+    assert.equal(await page.locator('.sourceNumbers:not(:empty)').count(),0);
     table.excerpts[0] = originalExcerpt;
     table.state = '비교 보류';
     table.values[0] = '미확인';

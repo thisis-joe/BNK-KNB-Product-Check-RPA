@@ -127,7 +127,7 @@ details[open] summary:after{transform:rotate(225deg);margin-bottom:0}
 #showAudit:hover{color:var(--deep)}
 #difference:not(:empty){color:var(--amber);margin-bottom:10px}
 #audit .auditData{overflow:auto;padding:0 18px 18px;display:block}
-#audit .auditData>div{padding:0 0 14px;font-size:14px}
+#audit .auditData section>div{padding:0 0 14px;font-size:14px}
 #extracts summary{font-size:13px;padding:11px 0 3px}
 #extracts p{line-height:1.65;margin-top:4px}
 .documents{display:grid;grid-template-columns:minmax(0,2fr) minmax(0,3fr);gap:14px}
@@ -138,9 +138,9 @@ details[open] summary:after{transform:rotate(225deg);margin-bottom:0}
 .sourceRow{display:flex;align-items:center;justify-content:space-between;gap:8px;margin:0 10px;padding:7px 10px;border-bottom:1px solid var(--line);font-size:14px}
 .sourceRow b{font-variant-numeric:tabular-nums}
 .sourceRow[aria-current=true]{background:#fff4c5;box-shadow:inset 4px 0 #ecad11}
-#evidence select{font:inherit;font-weight:600;min-height:34px;max-width:100%;border-radius:7px;border:1px solid var(--border);padding:4px 8px;color:var(--ink);background:white}
 .auditData{line-height:1.8}
-#auditWarnings{color:var(--amber);white-space:pre-line;font-weight:600;margin-top:4px}
+.auditData section+section{margin-top:16px;padding-top:16px;border-top:1px solid var(--border)}
+.auditWarnings{color:var(--amber);white-space:pre-line;font-weight:600;margin-top:4px}
 #audit table{font-size:13px;text-align:right}
 #audit th,#audit td{padding:5px 10px;white-space:normal;text-align:right}
 #audit th{color:var(--sub);background:white}
@@ -150,6 +150,8 @@ details[open] summary:after{transform:rotate(225deg);margin-bottom:0}
 .documentHead{padding:8px 13px;min-height:49px;background:var(--bg);border-bottom:1px solid var(--line);flex-wrap:wrap;gap:4px 10px}
 .documentHead h3{border:0;padding:0;background:none}
 .documentHead > span,#captureTime{font-size:12px;color:var(--sub)}
+.sourceNumbers{flex-basis:100%;font-variant-numeric:tabular-nums;word-break:keep-all}
+.sourceNumbers:empty{display:none}
 #captureTime{white-space:nowrap;font-variant-numeric:tabular-nums}
 #source{text-wrap:balance}
 #source a,.download{color:var(--brand);text-decoration:underline;text-underline-offset:3px}
@@ -182,7 +184,6 @@ details[open] summary:after{transform:rotate(225deg);margin-bottom:0}
   #audit .dialogHead h2{font-size:17px}
   #sourceOptions{gap:6px;font-size:12px}
   #audit th:first-child{width:22%}
-  #evidence select{min-height:40px}
 }
 #note{margin-top:15px}
 .tools{justify-content:center;padding:5px;flex-wrap:wrap;gap:7px;font-size:13px}
