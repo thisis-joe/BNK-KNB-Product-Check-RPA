@@ -11,12 +11,16 @@ import time
 import threading
 from datetime import datetime, timezone, timedelta
 from pathlib import Path
+from hashlib import sha256
 from uuid import uuid4
 
 if __package__:
     from . import flow
 else:
     import flow
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+
+from automation import disclosures
 
 ROOT = Path(__file__).resolve().parents[1]
 STORE = ROOT / '.local/deposits'
@@ -44,9 +48,9 @@ def save(path, value):
 def products():
     rows = read(ROOT/'data/products.json')
     registered = {p['id'] for p in rows}
-    for entry in read(STORE/'index.json',{}).get('rows',{}).values():
-        if entry['id'] not in registered:
-            rows.append(dict(id=entry['id'],name=entry['name'],group='예금',source='FPMREP020101000'))
+    for number,entry in read(STORE/'index.json',{}).get('rows',{}).items():
+        if number not in registered and not entry.get('public'):
+            rows.append(dict(id=number,name=entry['name'],group='예금',source='FPMREP020101000'))
     return rows
 
 
@@ -71,8 +75,24 @@ def summary(row,folder,completed,prior):
                 elapsed=row.get('elapsed',0))
 
 
-def publish(folder,meta):
-    audit = read(folder/'audit.json')
+def public_summary(row,folder,completed,prior):
+    issues = [c['label']+' · '+c['status'] for c in row['checks']
+              if c['status']=='차이' or '확인 필요' in c['status']]
+    good = not row['errors']
+    return dict(id=row['id'],name=row['name'],group=row['group'],public=True,attempt=folder.name,
+                run=folder.name if good or not prior.get('lastSuccess') else prior['run'],
+                completed=completed,lastSuccess=completed if good else prior.get('lastSuccess',''),
+                state='failed' if not good else 'review' if issues else 'ok',
+                issues=issues,errors=row['errors'],held=len(issues),shots=0,
+                files=['description'] if row.get('pdf') else [])
+
+
+def public_result(folder,number):
+    return read(folder/'results'/(sha256(number.encode()).hexdigest()+'.json'))
+
+
+def publish(folder,meta,public=(),errors=()):
+    audit = read(folder/'audit.json',dict(products=[],errors=[]))
     index = read(STORE/'index.json',{'rows':{},'history':[]})
     completed = stamp()
     updates = {}
@@ -80,14 +100,26 @@ def publish(folder,meta):
         if p.get('alternate'):
             continue
         updates[p['id']] = summary(p,folder,completed,index['rows'].get(p['id'],{}))
+    if public:
+        (folder/'results').mkdir()
+        for row in public:
+            number = row['id']
+            save(folder/'results'/(sha256(number.encode()).hexdigest()+'.json'),row)
+            updates[number] = public_summary(row,folder,completed,index['rows'].get(number,{}))
     if not updates:
         raise ValueError('점검 결과 없음')
     # Reuse only byte-identical assets. No prior run or source is removed.
     old = index.get('full',{}).get('id')
     if old:
-        for file in folder.iterdir():
-            previous = STORE/old/file.name
-            if file.suffix in ('.pdf','.jpg','.png') and previous.is_file() and file.stat().st_size==previous.stat().st_size:
+        for directory in (folder,folder/'public'):
+            if not directory.is_dir():
+                continue
+            for file in directory.iterdir():
+                if directory==folder and file.suffix not in ('.pdf','.jpg','.png'):
+                    continue
+                previous = STORE/old/file.relative_to(folder)
+                if not previous.is_file() or file.stat().st_size!=previous.stat().st_size:
+                    continue
                 if file.read_bytes()==previous.read_bytes():
                     alias = file.with_suffix('.link')
                     try:
@@ -95,6 +127,7 @@ def publish(folder,meta):
                         alias.replace(file)
                     except OSError:
                         alias.unlink(missing_ok=True)
+    audit['errors'].extend(errors)
     failures = sum(p['state']=='failed' for p in updates.values())
     meta.update(completed=completed,total=len(updates),failed=failures,errors=audit['errors'],
                 review=sum(p['state']=='review' for p in updates.values()),
@@ -134,7 +167,7 @@ def status():
 
 
 def desk(folder,number):
-    audit = read(folder/'audit.json')
+    audit = read(folder/'audit.json',{'products':[]})
     by_id = {p['id']:p for p in audit['products'] if 'items' in p}
     main = by_id.get(number)
     if not main:
@@ -188,32 +221,66 @@ def execute(trigger,selected='',ticket=None,run=None):
             if trigger!='정기':
                 return 75
             fcntl.flock(lock,fcntl.LOCK_EX)
-        if selected and selected not in {p['id'] for p in products() if p['group']=='예금'}:
+        catalog = products()
+        targets = [p for p in catalog if not selected or p['id']==selected]
+        if not targets:
             return 64
+        public = [p for p in targets if p['group']!='예금']
+        deposits = len(public)!=len(targets)
         scheduled = read(STORE/'index.json',{}).get('scheduled',{})
-        if trigger=='정기' and scheduled.get('started','')[:10]==stamp()[:10] and scheduled.get('state')=='완료':
+        if trigger=='정기' and scheduled.get('started','')[:10]==stamp()[:10] and scheduled.get('state')=='완료' and scheduled.get('scope')=='all':
             print('오늘 정기 점검 완료 · 중복 실행 생략')
             return 0
         folder = STORE/(run or uuid4().hex)
         folder.mkdir(mode=0o700)
-        meta = dict(id=folder.name,trigger=trigger,selected=selected,start=time.time(),started=stamp())
+        meta = dict(id=folder.name,trigger=trigger,selected=selected,scope='all' if not selected else targets[0]['group'],start=time.time(),started=stamp())
         save(STORE/'active.json',meta)
         env = {k:v for k,v in os.environ.items() if not k.startswith(('DISCLOSURE_', 'DEPOSIT_'))}
         env.update(DISCLOSURE_TRACE=str(folder),DEPOSIT_RUN=str(folder),DEPOSIT_ID=selected,PATH=str(Path.home()/'.dotnet')+':'+env['PATH']+':/opt/homebrew/bin:/usr/local/bin')
         stage = '저장 공간 확인'
         try:
             trace = flow.Trace(folder)
+            if public:
+                steps = read(folder/'plan.json')
+                save(folder/'plan.json',(steps[:-1] if deposits else [])+[
+                    dict(key='PublicAudit',name='상품별 공시 수집 및 대조',file='automation/disclosures.py'),
+                    steps[-1]])
             if shutil.disk_usage(STORE).free < 1024**3:
                 raise OSError('저장 공간 부족')
-            with (folder/'run.log').open('w') as log:
-                for stage,cmd in [('UiPath 빌드',['dotnet','build','tests/Verify.csproj','--verbosity','quiet']),
-                                  ('공시 점검',['dotnet','tests/bin/Debug/net8.0/Verify.dll','--deposits'])]:
-                    save(folder/'progress.json',dict(step=stage))
-                    with trace.phase('Build' if cmd[1]=='build' else None):
-                        subprocess.run(cmd,cwd=ROOT,env=env,stdout=log,stderr=subprocess.STDOUT,check=True,timeout=6400)
+            errors = []
+            if deposits:
+                try:
+                    with (folder/'run.log').open('w') as log:
+                        for stage,cmd in [('UiPath 빌드',['dotnet','build','tests/Verify.csproj','--verbosity','quiet']),
+                                          ('공시 점검',['dotnet','tests/bin/Debug/net8.0/Verify.dll','--deposits'])]:
+                            save(folder/'progress.json',dict(step=stage))
+                            with trace.phase('Build' if cmd[1]=='build' else None):
+                                subprocess.run(cmd,cwd=ROOT,env=env,stdout=log,stderr=subprocess.STDOUT,check=True,timeout=6400)
+                except (OSError,subprocess.SubprocessError) as exc:
+                    if not public:
+                        raise
+                    errors.append('예금 점검 실패 · '+type(exc).__name__)
+            results = []
+            if public:
+                stage = '상품별 공시 수집 및 대조'
+                def progress(done,total,p,reading=False):
+                    step = 'PDF 판독 및 대조' if reading else '상품 공시 수집'
+                    save(folder/'progress.json',dict(key='PublicAudit',step=step,done=done,total=total,
+                        detail=p['group'],id=p['id'],name=p['name']))
+                try:
+                    progress(0,len(public),public[0])
+                    with trace.phase('PublicAudit'):
+                        results = disclosures.inspect(folder,catalog,public,progress)
+                    with (folder/'run.log').open('a') as log:
+                        for r in results:
+                            print(r['group'],r['id'],r['name'],' · '.join(r['errors']) or '대조 완료',file=log)
+                except (OSError,subprocess.SubprocessError,ValueError) as exc:
+                    if not deposits:
+                        raise
+                    errors.append('상품별 공시 점검 실패 · '+type(exc).__name__)
             stage = '결과 보관'
             with trace.phase('Publish'):
-                publish(folder,meta)
+                publish(folder,meta,results,errors)
         except Exception as exc:
             failed = next((r for r in reversed(flow.events(folder)) if r['state']=='failed'),None)
             step = failed['key'] if failed else stage

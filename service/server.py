@@ -18,7 +18,7 @@ from functools import lru_cache
 from time import monotonic
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
-from urllib.parse import quote
+from urllib.parse import quote, unquote
 
 ROOT = Path(__file__).resolve().parents[1]
 if not __package__:
@@ -253,7 +253,7 @@ sending = None
 
 def available(run, number, preview=False):
     state = deposit_status(number)
-    if (state["inspection"] != run + "-" + number or state["running"] or state["failed"]
+    if (state.get("public") or state["inspection"] != run + "-" + number or state["running"] or state["failed"]
             or not preview and state["delivery"] not in ("idle", "failed")):
         return None
     return state["completed"]
@@ -325,10 +325,11 @@ def deposit_status(number):
     if 'done' in progress:
         stage += f"{progress['done']} / {progress['total']}"
     run = entry.get('run')
-    ready = run and (entry.get('lastSuccess') or entry.get('shots'))
-    return dict(batch=True,running=running,busy=busy or bool(sending),message=stage if running else '점검 완료',
+    public = entry.get('public',False)
+    ready = run and (public or entry.get('lastSuccess') or entry.get('shots'))
+    return dict(batch=True,public=public,running=running,busy=busy or bool(sending),message=stage if running else '점검 완료',
                 inspection=run+'-'+number if ready else '',failed=failed,
-                delivery=delivery_state(run+'-'+number) if ready else 'idle',
+                delivery=delivery_state(run+'-'+number) if ready and not public else 'idle',
                 historyWarning='',completed=entry.get('lastSuccess') or entry.get('completed',''),
                 error=' · '.join(entry.get('errors',[]) or latest.get('errors',[])) if failed else '')
 
@@ -370,15 +371,35 @@ class Handler(BaseHTTPRequestHandler):
             return self.reply(200,json.dumps(view).encode())
         if self.path == '/api/operations':
             return self.reply(200,json.dumps(dict(batch.status(),**orchestrator.status(batch.STORE))).encode())
-        match = re.fullmatch(r'/api/deposits/(\d{10})(/desk)?',self.path)
+        match = re.fullmatch(r'/public-pdf/([a-f0-9]{32})/([^/?]+)',self.path)
         if match:
-            number = match[1]
+            folder = batch.STORE/match[1]
+            result = batch.public_result(folder,unquote(match[2]))
+            if not result or not re.fullmatch('[a-f0-9]{64}',result.get('pdf','')):
+                return self.reply(404)
+            file = folder/'public'/result['pdf']
+            if not file.is_file():
+                return self.reply(404)
+            return self.reply(200,file.read_bytes(),'application/pdf')
+        match = re.fullmatch(r'/api/deposits/([^/?]+)(/desk)?',self.path)
+        if match:
+            number = unquote(match[1])
+            if number not in {p['id'] for p in batch.products()}:
+                return self.reply(404)
             if not match[2]:
                 with lock:
                     state = deposit_status(number)
                 return self.reply(200,json.dumps(state).encode())
             entry = batch.read(batch.STORE/'index.json',{}).get('rows',{}).get(number)
             if entry and entry.get('run'):
+                if entry.get('public'):
+                    run = entry['run']
+                    result = batch.public_result(batch.STORE/run,number)
+                    if not result or result['id']!=number:
+                        return self.reply(404)
+                    if result.pop('pdf',None):
+                        result['pdfUrl'] = '/public-pdf/'+run+'/'+quote(number,safe='')
+                    return self.reply(200,json.dumps(dict(id=run+'-'+number,public=result)).encode())
                 body = batch.desk(batch.STORE/entry['run'],number)
                 if body:
                     completed = entry.get("lastSuccess") or entry["completed"]
@@ -463,10 +484,10 @@ class Handler(BaseHTTPRequestHandler):
             return self.reply(deliver(self.headers.get("X-Inspection")), b'{}')
         if self.path in ('/api/deposits','/api/deposits/all'):
             all_products = self.path.endswith('/all')
-            number = self.headers.get('X-Product','')
+            number = unquote(self.headers.get('X-Product',''))
             if all_products and number:
                 return self.reply(400)
-            if not all_products and number not in {p['id'] for p in batch.products() if p['group']=='예금'}:
+            if not all_products and number not in {p['id'] for p in batch.products()}:
                 return self.reply(400)
             with lock:
                 current = batch.status().get('active')
