@@ -160,7 +160,6 @@ details[open] summary:after{transform:rotate(225deg);margin-bottom:0}
 #termsPaper{height:clamp(260px,36vh,435px)}
 #termsPaper img{aspect-ratio:auto 1/1.414}
 #termsPaper .sheet+.sheet{margin-top:8px}
-#webFull[aria-pressed=true]{border-color:var(--brand);background:var(--pale);color:var(--deep)}
 @media(min-width:821px){
   .documents:has(#terms:not([hidden])) #webPaper{max-height:clamp(560px,72vh,690px)}
   #descriptionView:has(+ #terms #termsPaper:not([hidden])) .paper{max-height:clamp(290px,40vh,395px)}
@@ -172,6 +171,7 @@ details[open] summary:after{transform:rotate(225deg);margin-bottom:0}
 .anchorNote{color:var(--sub);font-size:12px}
 .anchorNote:empty{display:none}
 #webPaper{max-height:435px;overflow:auto;overscroll-behavior:contain}
+#snapshotLink [data-shot]{display:block;position:relative}
 #snapshotLink img{width:100%;display:block}
 #captures .tools{border-bottom:1px solid var(--line)}
 @media(max-width:610px){

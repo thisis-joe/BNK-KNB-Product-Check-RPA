@@ -114,8 +114,7 @@ async function loadProducts() {
         for (const el of document.querySelectorAll('#intro h1, #desk h1')) el.textContent = product.name;
         text('deskNumber', product.id);
         $('returnHome').hidden = id === enabledProduct;
-        $('snapshot').removeAttribute('src');
-        $('snapshotLink').querySelectorAll('.moreShot').forEach(el => el.remove());
+        clearCapture();
         descriptionView.clear();
         termsView.clear();
       }
@@ -567,40 +566,39 @@ function captureSection(item) {
 function locateCapture() {
   const mark = $('webMark'), paper = $('webPaper');
   if (mark.hidden || !paper.clientWidth) return;
-  paper.scrollTop = mark.offsetTop - paper.clientHeight * .42;
+  const region = mark.parentElement;
+  paper.scrollTop = region.offsetTop + mark.offsetTop - paper.clientHeight * .42;
   const centered = mark.offsetLeft + (mark.offsetWidth - paper.clientWidth) / 2;
   paper.scrollLeft = mark.offsetWidth > paper.clientWidth ? 0 : centered + $('snapshotLink').offsetLeft;
+}
+
+function fullMark(section, key) {
+  const box = version.webMarks?.[section]?.[key];
+  const frame = version.fullRegions?.[section];
+  if (!box || !frame) return version.webMarks?.full?.[key];
+  return {x:frame.x+box.x*frame.w, y:frame.y+box.y*frame.h, w:box.w*frame.w, h:box.h*frame.h};
 }
 
 function markCapture() {
   const mark = $('webMark');
   const key = noticeSource(selected)?.key || webKey(selected.name);
-  const area = !full && version.webMarks?.[section]?.[key];
-  mark.hidden = !area;
-  if (selected.group !== '거래 조건') {
-    const source = noticeSource(selected);
-    const missing = source && !version.shots[source.section];
-    text('note', missing ? '이 점검에는 해당 구역의 캡처가 없어 관련 화면을 표시합니다.' :
-      !area && section === source?.section ? '이 캡처에서 해당 문구의 위치를 찾지 못했습니다.' : '');
-  }
-  $('webLocate').disabled = !area && !version.webMarks?.[captureSection(selected)]?.[key];
+  const section = captureSection(selected);
+  const regions = Array.from($('snapshotLink').children);
+  const region = regions.find(el => el.dataset.shot === 'full' || el.dataset.shot === section);
+  const area = region?.dataset.shot === 'full' ? fullMark(section,key) : version.webMarks?.[section]?.[key];
+  mark.hidden = $('webLocate').disabled = !area || !region;
+  if (selected.group !== '거래 조건' || mark.hidden)
+    text('note', mark.hidden ? '전체 캡처에서 해당 문구의 위치를 찾지 못했습니다.' : '');
+  if (mark.hidden) return;
+  region.append(mark);
   mark.classList.toggle('endLabel', key === 'max');
-  if (!area) return;
   mark.style.left = area.x * 100 + '%';
   mark.style.top = (area.y + area.h / 2) * 100 + '%';
   mark.style.width = area.w * 100 + '%';
   mark.style.height = area.h * 100 + '%';
   mark.setAttribute('aria-label', itemTitle(selected.name) + ' 이미지 인식 위치');
 }
-$('webLocate').onclick = () => {
-  if ($('webMark').hidden) {
-    showCapture(captureSection(selected));
-  } else locateCapture();
-};
-$('snapshot').onload = () => {
-  locateCapture();
-  if (version && !$('webMark').hidden) descriptionView.position();
-};
+$('webLocate').onclick = locateCapture;
 new ResizeObserver(locateCapture).observe($('snapshotLink'));
 
 function zoomCapture(amount) {
@@ -611,55 +609,56 @@ function zoomCapture(amount) {
   locateCapture();
   text('magnification', amount+'%');
 }
-const captureOrder = ['top','info','rates','maturity','early','history'];
-let sections = [], section = '', full = false;
 
-function showCapture(key, reset = false) {
-  const paper = $('webPaper');
-  section = key;
-  full = key === 'full';
-  const index = sections.indexOf(key);
-  $('webPrev').disabled = index <= 0;
-  $('webNext').disabled = full || index >= sections.length-1;
-  $('webPage').dataset.section = key;
-  text('webPage',full ? '전체' : (index+1)+' / '+sections.length);
-  $('webFull').setAttribute('aria-pressed',String(full));
-  text('webFull',full ? '쪽별 보기' : '전체보기');
-  const src = name => desk.audit.images[version.shots[name]];
-  // Older full-page screenshots were taken with the accordion closed. Keep their
-  // evidence intact and display the saved open sections in order instead.
-  const legacy = full && !version.fullExpanded && sections.length > 0;
-  const keys = legacy ? ['top','info','rates','maturity','early','links','history'].filter(src) : [key];
-  const url = src(keys[0]);
-  $('snapshotLink').querySelectorAll('.moreShot').forEach(el => el.remove());
-  $('noCapture').hidden = !!url;
-  paper.hidden = !url;
-  $('snapshot').alt = version.id + ' 홈페이지 캡처 ' + (full ? '전체' : (index+1)+'쪽');
-  if (url) $('snapshot').src = url;
-  else $('snapshot').removeAttribute('src');
-  for (const name of keys.slice(1)) {
-    const img = new Image();
-    img.className = 'moreShot';
-    img.alt = version.id + ' 저장된 홈페이지 캡처';
-    img.onerror = () => { if (img.isConnected) $('noCapture').hidden = false; };
-    img.src = src(name);
-    $('snapshotLink').append(img);
+let displayedCapture;
+function clearCapture() {
+  displayedCapture = null;
+  $('webMark').hidden = true;
+  $('snapshotLink').replaceChildren($('webMark'));
+}
+
+function showCapture() {
+  const paper = $('webPaper'), link = $('snapshotLink');
+  if (displayedCapture !== version) {
+    clearCapture();
+    displayedCapture = version;
+    const src = key => desk.audit.images[version.shots[key]];
+    // Historical full screenshots had closed panels. Show their saved open
+    // sections in a single continuous view without altering the originals.
+    const sections = ['top','info','rates','maturity','early','links','history'].filter(src);
+    const legacy = (!version.fullExpanded || !src('full')) && sections.length > 0;
+    const keys = legacy ? sections : ['full'].filter(src);
+    $('legacyShots').hidden = !legacy;
+    $('noCapture').hidden = !!keys.length;
+    paper.hidden = !keys.length;
+    keys.forEach((key,index) => {
+      const region = document.createElement('span');
+      region.dataset.shot = key;
+      const img = new Image();
+      if (!index) img.id = 'snapshot';
+      img.alt = index ? '' : version.id+' 홈페이지 전체 캡처';
+      img.onload = () => {
+        if (!region.isConnected || $('webMark').hidden) return;
+        locateCapture();
+        descriptionView.position();
+      };
+      img.onerror = () => {
+        if (!region.isConnected) return;
+        $('noCapture').hidden = false;
+        if (region.contains($('webMark'))) $('webMark').hidden = $('webLocate').disabled = true;
+      };
+      region.append(img);
+      link.append(region);
+      img.src = src(key);
+    });
+    zoomCapture(100);
   }
-  $('legacyShots').hidden = !legacy;
   paper.scrollTo(0,0);
   markCapture();
-  zoomCapture(reset ? 100 : webZoom);
+  locateCapture();
 }
-let lastSection;
-$('webPrev').onclick = () => showCapture(sections[sections.indexOf(section)-1]);
-$('webNext').onclick = () => showCapture(sections[sections.indexOf(section)+1]);
-$('webFull').onclick = () => {
-  if (!full) lastSection = section;
-  showCapture(full ? lastSection : 'full');
-};
 $('smaller').onclick = () => zoomCapture(zoomStep(webZoom,-1));
 $('larger').onclick = () => zoomCapture(zoomStep(webZoom,1));
-$('snapshot').onerror = () => { $('webLocate').disabled = true; $('noCapture').hidden = false; $('webPaper').hidden = true; };
 
 function productURL(row) {
   try {
@@ -674,11 +673,6 @@ function showVersion() {
   const audit = desk.audit;
   version = audit.products[$('version').selectedIndex];
   const f = version.fields;
-  sections = captureOrder.filter(name => desk.audit.images[version.shots[name]]);
-  const requested = captureSection(selected);
-  const fallback = ['maturity','early'].includes(requested) ? 'rates' : 'info';
-  const initial = sections.includes(requested) ? requested : sections.includes(fallback) ? fallback : sections[0];
-  $('webFull').hidden = !sections.length || (!version.shots.full && sections.length < 2);
   const multiple = audit.products.length > 1;
   $('version').hidden = !multiple;
   const alternate = version !== audit.products[0];
@@ -715,7 +709,7 @@ function showVersion() {
   $('homeLink').hidden = !url;
   text('sourceTitle', (url ? ' ' : '홈페이지 ')+'캡처');
   text('note', '기본이율 기준 '+(f.basis || '미확인')+' · 개인별 적용금리는 확정할 수 없습니다.');
-  showCapture(initial || 'full', true);
+  showCapture();
   descriptionView.load(version);
   termsView.load(version);
 }
@@ -743,6 +737,7 @@ function showSources(item, condition) {
     showVersion();
     return;
   }
+  clearCapture();
   $('homeLink').hidden = true;
   $('homeLink').removeAttribute('href');
   $('snapshotLink').removeAttribute('href');

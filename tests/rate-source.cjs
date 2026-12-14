@@ -46,12 +46,25 @@ const {readFile} = require('node:fs/promises');
       assert.equal(await img.getAttribute('src')===src,true,id);
     };
     const select = name => page.locator('#list button').filter({hasText:name}).first().click();
-    const checkCaptureMark = async (row, key) => {
-      const section = await page.getAttribute('#webPage','data-section');
-      const box = row.webMarks[section][key];
+    const checkCaptureMark = async (row, key, section = {
+      amount:'info',period:'info',base:'top',max:'top',bonus:'rates',contract:'rates'
+    }[key]) => {
+      const shot = row.fullExpanded ? 'full' : section;
+      const selector = '#snapshotLink [data-shot="'+shot+'"] img';
+      await checkImage(selector,audit.images[row.shots[shot]]);
+      const sub = row.webMarks[section][key];
+      const frame = row.fullRegions?.[section];
+      const box = !row.fullExpanded ? sub : frame && sub ? {
+        x:frame.x+sub.x*frame.w,y:frame.y+sub.y*frame.h,h:sub.h*frame.h
+      } : row.webMarks.full?.[key];
+      if (!box && row.fullExpanded && ['early','maturity'].includes(section)) {
+        assert(await page.isDisabled('#webLocate'));
+        assert(!await page.isVisible('#webMark'));
+        return;
+      }
       assert(box && await page.isVisible('#webMark'), key);
       assert.equal(await page.textContent('#webMark'),'OCR');
-      const rect = await capture.boundingBox();
+      const rect = await page.locator(selector).boundingBox();
       const mark = await page.locator('#webMark').boundingBox();
       assert(Math.abs(mark.x - rect.x - box.x * rect.width) < 1);
       assert(Math.abs(mark.y + mark.height/2 - rect.y - (box.y+box.h/2)*rect.height) < 1);
@@ -70,10 +83,9 @@ const {readFile} = require('node:fs/promises');
         assert(explanation.includes(value), value);
       }
       const section = name === '기본금리' ? 'top' : 'rates';
-      await checkImage('#snapshot',audit.images[original.shots[section]]);
       await checkCaptureMark(original, section==='top'?'base':'contract');
     }
-    assert.equal(await page.locator('#section, #toggleTerms').count(),0);
+    assert.equal(await page.locator('#section, #toggleTerms, #webPrev, #webNext, #webPage, #webFull').count(),0);
     for (const [minus, scale, plus] of [['#smaller','#magnification','#larger'],['#minus','#scale','#plus'],['#termsMinus','#termsScale','#termsPlus']]) {
       await page.click(minus);
       assert.equal(await page.textContent(scale),'80%');
@@ -108,22 +120,18 @@ const {readFile} = require('node:fs/promises');
       for (const section of ['full','history','info','links','rates','top']) assert(row.shots[section]);
       // Some earlier disclosures have an empty tab with no available capture.
       if (row===original) assert(row.shots.maturity && row.shots.early);
-      while (await page.isEnabled('#webPrev')) await page.click('#webPrev');
-      for (const key of ['top','info','rates','maturity','early','history'].filter(k=>row.shots[k])) {
-        if (key!=='top') await page.click('#webNext');
-        assert.equal(await page.getAttribute('#webPage','data-section'),key);
-        await checkImage('#snapshot',audit.images[row.shots[key]]);
-        assert.equal(await page.isVisible('#webMark'),key==='rates');
-      }
-      assert(await page.isDisabled('#webNext'));
-      await page.click('#webFull');
-      if (row.fullExpanded) await checkImage('#snapshot',audit.images[row.shots.full]);
-      else {
-        assert(await page.isVisible('#legacyShots'));
-        assert(await page.locator('#snapshotLink img').count() >= 5);
-      }
-      await page.click('#webFull');
-      assert.equal(await page.getAttribute('#webPage','data-section'),'history');
+      const order = row.fullExpanded ? ['full'] :
+        ['top','info','rates','maturity','early','links','history'].filter(k=>row.shots[k]);
+      assert.equal(await page.locator('#snapshotLink img').count(),order.length);
+      for (const key of order)
+        await checkImage('#snapshotLink [data-shot="'+key+'"] img',audit.images[row.shots[key]]);
+      assert.equal(await page.isVisible('#legacyShots'),!row.fullExpanded);
+      await page.focus('#webPaper');
+      await page.keyboard.press('End');
+      await page.waitForFunction(()=>{
+        const el=document.querySelector('#webPaper');
+        return el.scrollHeight>el.clientHeight && el.scrollTop+el.clientHeight>=el.scrollHeight-1;
+      });
     }
     assert.equal(await page.locator('#auditRows .flag').count(),0);
     assert.match(await page.textContent('#difference'),/상담 문구.*점검 대상.*개정일 오류/);
@@ -132,8 +140,11 @@ const {readFile} = require('node:fs/promises');
     assert.match(await page.textContent('#auditWarnings'),/개정일 오류/);
     await page.click('#audit .close');
     await page.click('#webLocate');
-    assert.equal(await page.getAttribute('#webPage','data-section'),'rates');
-    await checkImage('#snapshot',audit.images[alternate.shots.rates]);
+    assert(await page.locator('#webPaper').evaluate(el=>{
+      const mark = document.querySelector('#webMark').getBoundingClientRect();
+      const paper = el.getBoundingClientRect();
+      return mark.top >= paper.top && mark.bottom <= paper.bottom;
+    }));
     await checkCaptureMark(alternate,'contract');
     await page.click('#larger');
     await checkCaptureMark(alternate,'contract');
@@ -222,8 +233,7 @@ const {readFile} = require('node:fs/promises');
       const [section,key] = expectedNotices[entry.name];
       await page.click(entry.pending?'#pending':entry.state==='일치'?'#matched':'#context');
       await page.click('#list button[value="'+index+'"]');
-      await checkImage('#snapshot',audit.images[original.shots[section]]);
-      await checkCaptureMark(original,key);
+      await checkCaptureMark(original,key,section);
       assert(await page.isVisible('#paper'));
       assert(await page.isVisible('#termsTools'));
       assert.equal(await page.textContent('#page'), entry.page+' / 4');
@@ -239,7 +249,6 @@ const {readFile} = require('node:fs/promises');
     await page.setViewportSize({width:1220,height:850});
     await page.click('#context');
     await select('가입대상');
-    await checkImage('#snapshot',audit.images[original.shots.info]);
     await checkImage('#image','data:image/jpeg;base64,'+desk.pages[0]);
     const mid = async selector => {
       const box = await page.locator(selector).boundingBox();
@@ -248,7 +257,6 @@ const {readFile} = require('node:fs/promises');
     assert(Math.abs(await mid('#webMark') - await mid('#mark')) < 18);
     await page.click('#matched');
     await select('가입기간');
-    await checkImage('#snapshot',audit.images[original.shots.info]);
     await checkClause('가입기간','가입기간',1);
     await checkClause('최소 가입금액','최저가입금액',2);
     await checkClause('최대 가입금액','최고한도',2);
