@@ -9,6 +9,31 @@ from automation import disclosures as d
 
 
 class Public(unittest.TestCase):
+    def test_scanned_card_titles(self):
+        def inspect(name, attachment, cover, ocr=(1,2)):
+            row = dict(product=dict(id='123',name=name,group='카드'), source='url',
+                       web=name+' 연회비 5000원', errors=[], pdf='123', candidate=None,
+                       document=(attachment+' 상품안내장','url'))
+            doc = dict(pages=['연회비 10000원','서비스'],total=2,ocr=list(ocr),cover=cover)
+            return d.audit(row,doc)['checks']
+
+        k = '경남은행 K패스 카드'
+        lg = 'LG전자 Privilege 경남은행'
+        row = inspect(k,'경남은행 K패스 신용카드',['교통부터 생활까지 한번에!', '경남은행 K-패스 카드'])
+        self.assertEqual(row[0]['status'],'명칭 확인')
+        self.assertIn('K-패스',row[0]['doc'])
+        self.assertEqual(next(c for c in row if c['label']=='연회비')['status'],'수치 확인 필요')
+        self.assertEqual(inspect(lg,lg,['LG전자 Privilege','경남은행'])[0]['status'],'명칭 확인')
+        for checks in (inspect(k,k,['경남은행 《-패스 카드']),
+                       inspect(k,k,['경남은행 K-패스 체크카드']),
+                       inspect(k,k,['경남은행 K-패스 카드 실버']),
+                       inspect(k,'경남은행 K패스 체크카드',[k]),
+                       inspect(k,k,[k],(2,)),
+                       inspect(lg,lg,['ㄴㅇ전자 Privilege 경남은행']),
+                       inspect(lg,lg,['LG전자 Privilege','다른 은행','경남은행']),
+                       inspect(lg,lg,[])):
+            self.assertEqual(checks[0]['status'],'확인 필요')
+
     def test_class(self):
         p = dict(id='0000208870', name='AB미국그로스(주식)CE-P2', group='퇴직연금 수익증권')
         rows = [dict(id='KR5370199261', name='AB미국그로스(주식)', group='펀드')]

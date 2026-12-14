@@ -34,10 +34,54 @@ function panels(bitmap) {
   })
 }
 
+// Read the upper part of the right-hand cover separately from the body. A
+// Korean model can interpret a Latin initial as a loose consonant or quote.
+// Re-read only those pixels in English, without supplying a product name.
+async function coverLines(bitmap, worker, directory) {
+  const left = Math.round(bitmap.width * 2 / 3)
+  const cover = new PNG({ width: bitmap.width - left, height: Math.round(bitmap.height * 0.4) })
+  PNG.bitblt(bitmap, cover, left, 0, cover.width, cover.height, 0, 0)
+  const result = await worker.recognize(PNG.sync.write(cover), {}, { blocks: true })
+  const lines = (result.data.blocks || []).flatMap(b => b.paragraphs.flatMap(p => p.lines))
+  let english
+  try {
+    const titles = []
+    for (const line of lines) {
+      const symbols = line.words.flatMap(word => word.symbols)
+      const text = line.text.trim()
+      const token = text.match(/(?:[ㄱ-ㅎ]{1,4}|[《〈]-)(?=[가-힣])/u)
+      if (!token || symbols.map(s => s.text).join('') !== text.replace(/\s/g, '')) {
+        titles.push(text)
+        continue
+      }
+      const start = text.slice(0, token.index).replace(/\s/g, '').length
+      const boxes = symbols.slice(start, start + token[0].length).map(s => s.bbox)
+      const x = Math.max(0, Math.min(...boxes.map(b => b.x0)) - 5)
+      const y = Math.max(0, Math.min(...boxes.map(b => b.y0)) - 5)
+      const right = Math.min(cover.width, Math.max(...boxes.map(b => b.x1)) + 5)
+      const bottom = Math.min(cover.height, Math.max(...boxes.map(b => b.y1)) + 5)
+      const crop = new PNG({ width: right - x, height: bottom - y })
+      PNG.bitblt(cover, crop, x, y, crop.width, crop.height, 0, 0)
+      if (!english) {
+        english = await require('tesseract.js').createWorker('eng', 1, { langPath: directory, cacheMethod: 'none' })
+        await english.setParameters({ tessedit_pageseg_mode: '7' })
+      }
+      const { data } = await english.recognize(PNG.sync.write(crop))
+      const letters = data.text.trim()
+      const reliable = data.confidence >= 75 && /^[A-Z]{1,4}-?$/.test(letters) &&
+        letters.length === token[0].length && letters.endsWith('-') === token[0].endsWith('-')
+      titles.push(reliable ? text.replace(token[0], letters) : text)
+    }
+    return titles
+  } finally {
+    if (english) await english.terminate()
+  }
+}
+
 async function read(file, kind, directory) {
   const library = await PDFiumLibrary.init()
   const pdf = await library.loadDocument(fs.readFileSync(file))
-  let worker
+  let worker, front
   try {
     const total = pdf.getPageCount()
     const deposit = kind !== 'public'
@@ -61,6 +105,7 @@ async function read(file, kind, directory) {
             fs.writeFileSync(path.join(directory, (index + 1) + '.jpg'), jpeg.data)
           }
           if (scan) {
+            if (leaflet && index === 0) front = bitmap
             worker ??= await recognizer(directory)
             const parts = []
             for (const part of leaflet ? panels(bitmap) : [bitmap]) {
@@ -82,7 +127,16 @@ async function read(file, kind, directory) {
         page.close()
       }
     }
-    return { total, pages, ocr }
+    const doc = { total, pages, ocr }
+    // A failed second pass must not discard successfully read body pages.
+    if (front) {
+      try {
+        doc.cover = await coverLines(front, worker, directory)
+      } catch {
+        doc.cover = []
+      }
+    }
+    return doc
   } finally {
     if (worker) await worker.terminate()
     pdf.destroy()
