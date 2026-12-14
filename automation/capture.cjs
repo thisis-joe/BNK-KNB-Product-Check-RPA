@@ -65,7 +65,25 @@ async function expandedCapture(page, filename) {
         panel.clientHeight >= panel.scrollHeight - 1;
     });
   },null,{timeout:5000});
+  // Keep the OCR rectangles from the high-resolution sections usable on the
+  // expanded page. Hidden rate tabs have no corresponding region on this image.
+  const regions = await page.evaluate(() => {
+    const {scrollWidth:w,scrollHeight:h} = document.documentElement;
+    const areas = {};
+    for (const [key,selector] of Object.entries({
+      top:'.prod-detail', info:'main #sect1', rates:'main #sect2', history:'main #sect7'
+    })) {
+      const element = document.querySelector(selector);
+      if (!element) continue;
+      const rect = element.getBoundingClientRect();
+      if (rect.width && rect.height) areas[key] = {
+        x:(rect.left+scrollX)/w, y:(rect.top+scrollY)/h, w:rect.width/w, h:rect.height/h
+      };
+    }
+    return areas;
+  });
   await page.screenshot({path:filename,fullPage:true,animations:'disabled'});
+  return regions;
 }
 
 async function capture(browser, dir, id, primary, documents, deposit) {
@@ -131,7 +149,7 @@ async function capture(browser, dir, id, primary, documents, deposit) {
       }
     }
     const full = id+'-full.png';
-    await expandedCapture(page,path.join(dir,full));
+    result.fullRegions = await expandedCapture(page,path.join(dir,full));
     result.shots.full = full;
     result.fullExpanded = true;
     const links = await page.locator('main #sect3 a').evaluateAll(nodes =>
