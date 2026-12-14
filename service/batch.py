@@ -1,4 +1,4 @@
-"""Run the deposit XAML without a web session. Publish isolated, immutable evidence."""
+"""Run deposit XAML and product disclosures under one lock and publish per-product evidence."""
 import argparse
 import fcntl
 import json
@@ -79,12 +79,15 @@ def public_summary(row,folder,completed,prior):
     issues = [c['label']+' · '+c['status'] for c in row['checks']
               if c['status']=='차이' or '확인 필요' in c['status']]
     good = not row['errors']
+    files = ['description'] if row.get('pdf') else []
+    if not good and prior.get('lastSuccess'):
+        files = prior['files']
     return dict(id=row['id'],name=row['name'],group=row['group'],public=True,attempt=folder.name,
                 run=folder.name if good or not prior.get('lastSuccess') else prior['run'],
                 completed=completed,lastSuccess=completed if good else prior.get('lastSuccess',''),
                 state='failed' if not good else 'review' if issues else 'ok',
                 issues=issues,errors=row['errors'],held=len(issues),shots=0,
-                files=['description'] if row.get('pdf') else [])
+                files=files)
 
 
 def public_result(folder,number):
@@ -118,7 +121,7 @@ def publish(folder,meta,public=(),errors=()):
                 if directory==folder and file.suffix not in ('.pdf','.jpg','.png'):
                     continue
                 previous = STORE/old/file.relative_to(folder)
-                if not previous.is_file() or file.stat().st_size!=previous.stat().st_size:
+                if not previous.is_file() or previous.samefile(file) or file.stat().st_size!=previous.stat().st_size:
                     continue
                 if file.read_bytes()==previous.read_bytes():
                     alias = file.with_suffix('.link')
